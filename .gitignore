@@ -5,6 +5,8 @@ node_modules/
 dist/
 build/
 *.tsbuildinfo
+vite.config.js
+vite.config.d.ts
 
 # Python tooling for IFC conversion — regenerable, never committed
 tools/**/.venv/
