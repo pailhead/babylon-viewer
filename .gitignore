@@ -8,18 +8,10 @@ build/
 vite.config.js
 vite.config.d.ts
 
-# Python tooling for IFC conversion — regenerable, never committed
-tools/**/.venv/
+# Local tooling (IFC conversion, grid generation) — kept local, not committed
+tools/
 **/__pycache__/
 *.pyc
-
-# Asset staging: source IFCs + conversion intermediates.
-# Final assets live in assets/ and are committed via Git LFS.
-tools/ifc2gltf/ifc/
-tools/ifc2gltf/out/
-
-# One-off asset generators — keep the generated asset, not the tool
-tools/grid/
 
 # Editor / OS
 .DS_Store
