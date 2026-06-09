@@ -18,6 +18,9 @@ tools/**/.venv/
 tools/ifc2gltf/ifc/
 tools/ifc2gltf/out/
 
+# One-off asset generators — keep the generated asset, not the tool
+tools/grid/
+
 # Editor / OS
 .DS_Store
 *.log
