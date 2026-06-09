@@ -1,3 +1,30 @@
+import { useRef } from "react";
+import { ViewportCanvas } from "./ui/ViewportCanvas";
+import { ModelPicker } from "./ui/ModelPicker";
+import { useViewerStore, type ModelId } from "./state/store";
+import { MODEL_URLS } from "./assets";
+import type { Viewer } from "./engine/Viewer";
+
 export function App() {
-  return <div style={{ height: "100%", display: "grid", placeItems: "center" }}>scaffold ok</div>;
+  const viewerRef = useRef<Viewer | null>(null);
+  const store = useViewerStore();
+
+  async function handlePick(id: ModelId) {
+    const viewer = viewerRef.current;
+    if (!viewer) return;
+    store.requestLoad(id);
+    try {
+      await viewer.loadModel(MODEL_URLS[id]);
+      store.loadSucceeded();
+    } catch (e) {
+      store.loadFailed(e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  return (
+    <div style={{ height: "100%", width: "100%", position: "relative" }}>
+      <ModelPicker onPick={handlePick} />
+      <ViewportCanvas onReady={(v) => (viewerRef.current = v)} />
+    </div>
+  );
 }

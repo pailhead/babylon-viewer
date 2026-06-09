@@ -1,6 +1,6 @@
 import { create } from "zustand";
 
-export type ModelId = "hero" | "fzk" | "schependomlaan";
+export type ModelId = "hero" | "fzk" | "schependomlaan" | "stress";
 export type LoadStatus = "idle" | "loading" | "ready" | "error";
 
 interface ViewerState {
