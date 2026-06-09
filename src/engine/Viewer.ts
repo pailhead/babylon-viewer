@@ -7,6 +7,8 @@ import { Color4 } from "@babylonjs/core/Maths/math.color";
 import type { AssetContainer } from "@babylonjs/core/assetContainer";
 import { frameCameraToMeshes } from "./camera";
 import { loadModelIntoScene } from "./GltfLoader";
+import { PerfMonitor } from "./perf/PerfMonitor";
+import type { PerfSnapshot } from "../state/store";
 
 export class Viewer {
   readonly engine: Engine;
@@ -14,6 +16,10 @@ export class Viewer {
   readonly camera: ArcRotateCamera;
   private current: AssetContainer | null = null;
   private readonly onResize = () => this.engine.resize();
+  private readonly perf: PerfMonitor;
+  private lastPerfMs = 0;
+  /** Set by the app to receive throttled perf snapshots (~3 Hz). */
+  onPerfSample?: (snapshot: PerfSnapshot) => void;
 
   constructor(canvas: HTMLCanvasElement) {
     this.engine = new Engine(canvas, true, { preserveDrawingBuffer: true, stencil: true });
@@ -25,6 +31,14 @@ export class Viewer {
     new HemisphericLight("light", new Vector3(0.3, 1, 0.2), this.scene);
     this.engine.runRenderLoop(() => this.scene.render());
     window.addEventListener("resize", this.onResize);
+    this.perf = new PerfMonitor(this.scene, this.engine);
+    this.scene.onAfterRenderObservable.add(() => {
+      const now = performance.now();
+      if (now - this.lastPerfMs >= 300) {
+        this.lastPerfMs = now;
+        this.onPerfSample?.(this.perf.sample());
+      }
+    });
   }
 
   /** Dispose any previous model, load `url`, frame the camera. */
@@ -39,6 +53,7 @@ export class Viewer {
   dispose(): void {
     window.removeEventListener("resize", this.onResize);
     this.current?.dispose();
+    this.perf.dispose();
     this.scene.dispose();
     this.engine.dispose();
   }
