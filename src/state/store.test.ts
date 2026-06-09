@@ -23,3 +23,18 @@ describe("viewer store", () => {
     expect(useViewerStore.getState().error).toBe("boom");
   });
 });
+
+describe("viewer store — perf slice", () => {
+  beforeEach(() => useViewerStore.getState().reset());
+
+  it("starts with no perf snapshot and accepts one", () => {
+    expect(useViewerStore.getState().perf).toBeNull();
+    useViewerStore.getState().setPerf({
+      fps: 60, cpuMs: 5, gpuMs: 3, drawCalls: 12, activeMeshes: 10, totalMeshes: 20,
+    });
+    expect(useViewerStore.getState().perf?.fps).toBe(60);
+    expect(useViewerStore.getState().perf?.drawCalls).toBe(12);
+    useViewerStore.getState().reset();
+    expect(useViewerStore.getState().perf).toBeNull();
+  });
+});
