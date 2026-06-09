@@ -12,8 +12,8 @@ with measured performance impact, plus an element-editing suite. The viewer is
 what it finds — nothing is hardcoded to a specific model.
 
 The company (augrade) works in construction, so the headline large model is a BIM/IFC
-building converted to glTF: tens of thousands of discrete elements, draw-call bound,
-rich per-element metadata.
+building converted to glTF: thousands of discrete elements, draw-call bound, rich
+per-element metadata. (See §10 for the actual delivered models and counts.)
 
 ## 2. Core principle
 
@@ -202,22 +202,39 @@ A complete, impressive submission exists by **Phase 6**; 7–9 are pure upside, 
 time-sinks last. Editing precedes the instancer deliberately: editing mutates the logical
 material state, and the instancer is just one renderer of that state.
 
-## 10. Demo asset suite (Git LFS deliverable)
+## 10. Demo asset suite (Git LFS deliverable) — DELIVERED
 
-- Committed via **Git LFS** (`.gitattributes` for `*.glb *.gltf *.bin *.ktx2 *.ifc`).
-- Suite: **1 hero** (high-poly + ~4K PBR textures) + **1 small** and **1 large**
-  IFC-derived BIM model (the large one ideally tens of thousands of elements).
-- **Metadata is critical.** Verify per-element property sets survive IFC→glTF conversion;
-  if the converter drops them, write a side-car JSON keyed by IFC GUID and load it
-  alongside the glb. Without this the Properties panel is empty.
-- Licenses recorded and attributed in `ASSETS.md` (only permissive sources: CC0, CC-BY,
-  Khronos royalty-free, open BIM samples).
-- **Sourcing.** Network `curl` works; web-discovery tools are unavailable. Source from
-  known catalogs (Khronos sample assets, Poly Haven CC0 API) and open BIM repos. IFC→glTF
-  conversion uses `ifcopenshell` in an **isolated Python venv** (no global installs); the
-  local probe shows no IfcConvert/ifcopenshell/blender present. A pre-converted glTF is an
-  acceptable fallback. A verified shortlist (real sizes, texture resolution, element counts,
-  license) is presented before committing binaries.
+Sourced, converted, verified, and committed via **Git LFS** (`.gitattributes` tracks
+`*.glb *.bin *.ktx2 *.meta.json` + `assets/**` textures). Provenance + licenses in
+[`ASSETS.md`](../../../ASSETS.md).
+
+| Asset | Role | Size | Provenance / License |
+|---|---|---|---|
+| `assets/hero/horse_statue_01/` (4K glTF) | Texture-compression demo | ~6 MB | Poly Haven — **CC0** |
+| `assets/bim/fzk-haus.glb` (+ `.meta.json`) | Editing / metadata demo | 0.44 MB | AC20-FZK-Haus, KIT — unrestricted use |
+| `assets/bim/schependomlaan.glb` (+ `.meta.json`) | Instancing / culling demo | 5.65 MB | Schependomlaan — **CC BY 4.0** |
+
+Measured conversion results (via `tools/ifc2gltf/convert.py`, ifcopenshell):
+- **FZK-Haus:** 127 IFC products → 113 nodes / 45 unique meshes (2.38× geometry reuse).
+- **Schependomlaan:** 3,508 products → **3,510 nodes / 2,264 unique meshes** (1.55× reuse;
+  the most common module repeats 126×). *Correction from earlier drafts: this is ~3,500
+  elements, not "tens of thousands."*
+
+The converter preserves what the viewer needs: identical local geometry collapses to one
+reused glTF mesh (the instancing signal), per-element `extras` carry GlobalId + IfcType +
+Name, and a `<name>.meta.json` side-car holds full IFC property sets keyed by GlobalId.
+**Load the side-car lazily on selection** — Schependomlaan's is ~24 MB. Normals are
+auto-computed by Babylon (the tessellator omits them).
+
+**Perf-scale note.** 3,510 nodes is moderate — a modern GPU may hold framerate even
+unoptimized, muting the measured win. To force a heavy, controllable scene, the viewer
+will offer an **"array N×N copies" stress mode** (replicate the loaded model into a grid →
+tens of thousands of fully-instanceable nodes), making the instancing/culling impact
+dramatic and measurable without sourcing a heavier model. A synthetic procedural generator
+remains an alternative if a non-derivative stress asset is wanted.
+
+Source IFCs and conversion staging are git-ignored (regenerable); see
+[`tools/ifc2gltf/README.md`](../../../tools/ifc2gltf/README.md).
 
 ## 11. Error handling and lifecycle
 

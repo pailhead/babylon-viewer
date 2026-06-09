@@ -1,0 +1,23 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+build/
+*.tsbuildinfo
+
+# Python tooling for IFC conversion — regenerable, never committed
+tools/**/.venv/
+**/__pycache__/
+*.pyc
+
+# Asset staging: source IFCs + conversion intermediates.
+# Final assets live in assets/ and are committed via Git LFS.
+tools/ifc2gltf/ifc/
+tools/ifc2gltf/out/
+
+# Editor / OS
+.DS_Store
+*.log
+.env
+.env.local
