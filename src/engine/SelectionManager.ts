@@ -17,19 +17,27 @@ import type { LogicalScene } from "./LogicalScene";
 
 const HIGHLIGHT = Color3.FromHexString("#ffff00");
 
+/** One highlighted element's bookkeeping, so multiple can be cleared independently. */
+interface HighlightRecord {
+  /** The real Mesh we acted on: the element's own mesh, or a stand-in clone for an instance. */
+  target: Mesh;
+  /** Original material, if we swapped in the wireframe paint (else null). */
+  swappedOriginal: Material | null;
+  /** Throwaway clone created for an InstancedMesh, to dispose on clear (else null). */
+  clone: Mesh | null;
+}
+
 export class SelectionManager {
   private readonly highlight: HighlightLayer;
   private readonly pickObserver: Observer<PointerInfo>;
-  private currentId: string | null = null;
-  /** Self-lit yellow wireframe material, swapped onto a selected wireframe mesh. Lazy. */
+  /** Selected element ids, in insertion order. */
+  private selected: string[] = [];
+  /** Per-selected-id highlight bookkeeping (keyed by id). */
+  private readonly highlighted = new Map<string, HighlightRecord>();
+  /** Self-lit yellow wireframe material, swapped onto selected wireframe meshes. Lazy, shared. */
   private wireMaterial: StandardMaterial | null = null;
-  /** The mesh currently wearing `wireMaterial`, and the material to put back. */
-  private swappedMesh: Mesh | null = null;
-  private swappedOriginal: Material | null = null;
-  /** Throwaway Mesh standing in for a selected InstancedMesh (see `resolveTarget`). */
-  private instanceClone: Mesh | null = null;
-  /** Set by the owner (Viewer); fired when the user taps in the viewport. */
-  onPick?: (id: string | null) => void;
+  /** Set by the owner (Viewer); fired when the user taps in the viewport. `additive` = shift held. */
+  onPick?: (id: string | null, additive: boolean) => void;
 
   constructor(
     private readonly scene: Scene,
@@ -49,38 +57,39 @@ export class SelectionManager {
       if (info.type !== PointerEventTypes.POINTERTAP) return;
       const pick = info.pickInfo;
       const mesh = pick?.hit ? pick.pickedMesh : null;
-      this.onPick?.(mesh ? this.logical.idForMesh(mesh) : null);
+      const additive = !!(info.event as { shiftKey?: boolean }).shiftKey;
+      this.onPick?.(mesh ? this.logical.idForMesh(mesh) : null, additive);
     });
   }
 
-  get selectedId(): string | null {
-    return this.currentId;
+  get selectedIds(): string[] {
+    return this.selected;
   }
 
-  /** Highlight the mesh for `id` (or clear when null / unresolved). Idempotent. */
-  selectById(id: string | null): void {
-    if (id === this.currentId) return;
-    const prev = this.currentId ? this.logical.meshForId(this.currentId) : undefined;
-    if (prev) this.clearVisual(prev);
-    this.currentId = id;
-    const next = id ? this.logical.meshForId(id) : undefined;
-    if (next) this.applyVisual(next);
+  /** Highlight exactly the meshes for `ids`, diffing against the current set. */
+  setSelection(ids: string[]): void {
+    for (const id of this.selected) {
+      if (!ids.includes(id)) this.clearVisual(id);
+    }
+    for (const id of ids) {
+      if (!this.highlighted.has(id)) this.applyVisual(id);
+    }
+    this.selected = [...ids];
   }
 
-  /** Re-apply the current selection's visual — call after a wireframe toggle, which
-   *  switches a selected mesh between the edge outline and the yellow wireframe paint. */
+  /** Re-apply the current selection's visuals — call after a wireframe toggle, which
+   *  switches selected meshes between the edge outline and the yellow wireframe paint. */
   refresh(): void {
-    const mesh = this.currentId ? this.logical.meshForId(this.currentId) : undefined;
-    if (!mesh) return;
-    this.clearVisual(mesh);
-    this.applyVisual(mesh);
+    const ids = [...this.selected];
+    for (const id of ids) this.clearVisual(id);
+    for (const id of ids) this.applyVisual(id);
   }
 
   /** The real Mesh a selection acts on. An InstancedMesh shares its source's geometry and
    *  can't be fed to HighlightLayer or take its own material, so we stand in a throwaway clone
    *  pinned to the instance's world transform and highlight that exactly like any other mesh. */
-  private resolveTarget(mesh: AbstractMesh): Mesh | null {
-    if (mesh instanceof Mesh) return mesh;
+  private resolveTarget(mesh: AbstractMesh): { target: Mesh; clone: Mesh | null } | null {
+    if (mesh instanceof Mesh) return { target: mesh, clone: null };
     if (!(mesh instanceof InstancedMesh)) return null;
     const clone = mesh.sourceMesh.clone(`${mesh.name}__sel`, null, true);
     if (!clone) return null;
@@ -89,39 +98,36 @@ export class SelectionManager {
     clone.rotationQuaternion ??= new Quaternion();
     clone.unfreezeWorldMatrix();
     mesh.computeWorldMatrix(true).decompose(clone.scaling, clone.rotationQuaternion, clone.position);
-    this.instanceClone = clone;
-    return clone;
+    return { target: clone, clone };
   }
 
   /** Wireframe Mesh → paint its lines yellow (the outline layer has no faces to grab).
    *  Solid Mesh → draw the edge outline. */
-  private applyVisual(mesh: AbstractMesh): void {
-    const target = this.resolveTarget(mesh);
-    if (!target) return;
+  private applyVisual(id: string): void {
+    const mesh = this.logical.meshForId(id);
+    if (!mesh) return;
+    const resolved = this.resolveTarget(mesh);
+    if (!resolved) return;
+    const { target, clone } = resolved;
+    let swappedOriginal: Material | null = null;
     if (target.material?.wireframe) {
-      this.swappedMesh = target;
-      this.swappedOriginal = target.material;
+      swappedOriginal = target.material;
       target.material = this.wireframeMaterial();
     } else {
       this.highlight.addMesh(target, HIGHLIGHT);
     }
+    this.highlighted.set(id, { target, swappedOriginal, clone });
   }
 
-  /** Undo whatever applyVisual did: drop the outline, restore a swapped material, and
-   *  dispose the instance stand-in clone if one was created. */
-  private clearVisual(mesh: AbstractMesh): void {
-    const target = mesh instanceof Mesh ? mesh : this.instanceClone;
-    if (!target) return;
-    this.highlight.removeMesh(target);
-    if (this.swappedMesh === target) {
-      target.material = this.swappedOriginal;
-      this.swappedMesh = null;
-      this.swappedOriginal = null;
-    }
-    if (target === this.instanceClone) {
-      this.instanceClone.dispose();
-      this.instanceClone = null;
-    }
+  /** Undo whatever applyVisual did for `id`: drop the outline, restore a swapped material,
+   *  and dispose the instance stand-in clone if one was created. */
+  private clearVisual(id: string): void {
+    const rec = this.highlighted.get(id);
+    if (!rec) return;
+    this.highlight.removeMesh(rec.target);
+    if (rec.swappedOriginal) rec.target.material = rec.swappedOriginal;
+    rec.clone?.dispose();
+    this.highlighted.delete(id);
   }
 
   private wireframeMaterial(): StandardMaterial {
@@ -144,11 +150,9 @@ export class SelectionManager {
 
   dispose(): void {
     this.scene.onPointerObservable.remove(this.pickObserver);
-    if (this.swappedMesh) this.swappedMesh.material = this.swappedOriginal;
-    this.instanceClone?.dispose();
-    this.instanceClone = null;
+    for (const id of [...this.selected]) this.clearVisual(id);
     this.wireMaterial?.dispose();
     this.highlight.dispose();
-    this.currentId = null;
+    this.selected = [];
   }
 }
