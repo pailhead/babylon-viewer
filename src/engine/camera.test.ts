@@ -7,6 +7,29 @@ import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { frameCameraToMeshes, keepPanningScaledToZoom } from "./camera";
 
 describe("frameCameraToMeshes", () => {
+  it("preserves the current orbit angles while fitting the model bounds", () => {
+    const engine = new NullEngine({ renderWidth: 1200, renderHeight: 800 });
+    const scene = new Scene(engine);
+    const camera = new ArcRotateCamera("c", 0, Math.PI / 2, 10, new Vector3(0, 0, 100), scene);
+    const box = CreateBox("wide", { width: 2, height: 2, depth: 12 }, scene);
+    box.position.set(0, 0, 0);
+    scene.render();
+
+    const alpha = camera.alpha;
+    const beta = camera.beta;
+    frameCameraToMeshes(camera, [box]);
+
+    const aspect = engine.getAspectRatio(camera);
+    const horizontalFitRadius = 6 / (Math.tan(camera.fov / 2) * aspect) + 1;
+    expect(camera.alpha).toBeCloseTo(alpha, 10);
+    expect(camera.beta).toBeCloseTo(beta, 10);
+    expect(camera.target.x).toBeCloseTo(0, 10);
+    expect(camera.target.y).toBeCloseTo(0, 10);
+    expect(camera.target.z).toBeCloseTo(0, 10);
+    expect(camera.radius).toBeCloseTo(horizontalFitRadius * 1.05, 5);
+    engine.dispose();
+  });
+
   it("centers the camera target on the meshes' combined bounds and sets a radius that contains them", () => {
     const engine = new NullEngine();
     const scene = new Scene(engine);

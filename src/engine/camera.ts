@@ -1,4 +1,5 @@
 import type { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
+import { Camera } from "@babylonjs/core/Cameras/camera";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 
@@ -6,10 +7,11 @@ import { Vector3 } from "@babylonjs/core/Maths/math.vector";
  * Couples panning speed to camera distance. Pan moves `offset / panningSensibility`
  * absolute world units per pixel, so setting `panningSensibility = FACTOR / radius`
  * makes pan-per-pixel proportional to the current zoom: a ~1000 px drag pans roughly
- * half the framed model's extent, and zooming in proportionally finer. The value 2200
- * matches the default framing below (`radius = halfDiagonal * 2.2`).
+ * half the framed model's visible span, and zooming in proportionally finer.
  */
 const PANNING_SENSIBILITY_FACTOR = 2200;
+const FIT_MARGIN = 1.05;
+const MIN_RADIUS = 0.001;
 
 /**
  * Point the camera at the combined world bounds of `meshes`, back off to contain
@@ -30,13 +32,46 @@ export function frameCameraToMeshes(camera: ArcRotateCamera, meshes: AbstractMes
   }
   const center = min.add(max).scale(0.5);
   const halfDiagonal = Math.max(max.subtract(min).length() / 2, 0.001);
-  camera.setTarget(center);
-  camera.radius = halfDiagonal * 2.2;
+  camera.setTarget(center, false, true, true);
+  camera.radius = fitRadiusToBounds(camera, min, max, center);
   camera.minZ = halfDiagonal * 0.01;
   camera.maxZ = halfDiagonal * 100;
   // Set the initial pan speed for this model's distance. `keepPanningScaledToZoom` keeps
   // it in step as the user zooms; this seeds it for the case where that updater isn't running.
   camera.panningSensibility = PANNING_SENSIBILITY_FACTOR / camera.radius;
+}
+
+function fitRadiusToBounds(camera: ArcRotateCamera, min: Vector3, max: Vector3, center: Vector3): number {
+  const view = camera.getViewMatrix(true);
+  const centerView = Vector3.TransformCoordinates(center, view);
+  const scene = camera.getScene();
+  const aspect = scene.getEngine().getAspectRatio(camera);
+  const halfFovTangent = Math.tan(camera.fov / 2);
+  const tanX = camera.fovMode === Camera.FOVMODE_HORIZONTAL_FIXED ? halfFovTangent : halfFovTangent * aspect;
+  const tanY = camera.fovMode === Camera.FOVMODE_HORIZONTAL_FIXED ? halfFovTangent / aspect : halfFovTangent;
+
+  let radius = MIN_RADIUS;
+  for (const corner of boundsCorners(min, max)) {
+    const viewCorner = Vector3.TransformCoordinates(corner, view);
+    const x = Math.abs(viewCorner.x - centerView.x);
+    const y = Math.abs(viewCorner.y - centerView.y);
+    const zFromTarget = viewCorner.z - centerView.z;
+    radius = Math.max(radius, x / tanX - zFromTarget, y / tanY - zFromTarget, -zFromTarget + MIN_RADIUS);
+  }
+  return radius * FIT_MARGIN;
+}
+
+function boundsCorners(min: Vector3, max: Vector3): Vector3[] {
+  return [
+    new Vector3(min.x, min.y, min.z),
+    new Vector3(min.x, min.y, max.z),
+    new Vector3(min.x, max.y, min.z),
+    new Vector3(min.x, max.y, max.z),
+    new Vector3(max.x, min.y, min.z),
+    new Vector3(max.x, min.y, max.z),
+    new Vector3(max.x, max.y, min.z),
+    new Vector3(max.x, max.y, max.z),
+  ];
 }
 
 /**
