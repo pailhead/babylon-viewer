@@ -3,7 +3,7 @@ import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { AssetContainer } from "@babylonjs/core/assetContainer";
-import { setContainerWireframe } from "./Viewer";
+import { setContainerWireframe, Viewer } from "./Viewer";
 
 describe("Viewer wireframe material targeting", () => {
   it("toggles only the current model container materials, leaving the background material alone", () => {
@@ -25,5 +25,11 @@ describe("Viewer wireframe material targeting", () => {
     expect(backgroundMaterial.wireframe).toBe(false);
 
     engine.dispose();
+  });
+});
+
+describe("Viewer environment API", () => {
+  it("exposes an environment swap method for UI controls", () => {
+    expect(typeof Viewer.prototype.setEnvironment).toBe("function");
   });
 });

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { ENV_MAPS, type EnvMapId } from "../assets";
 import { useViewerStore } from "../state/store";
 import { theme, surface } from "./theme";
 
@@ -15,12 +16,14 @@ export function SceneToolbar({
   onWireframe,
   onEnvironment,
   onEnvironmentBlur,
+  onEnvironmentMap,
 }: {
   onUpload: (file: File) => void;
   onFrame: () => void;
   onWireframe: (on: boolean) => void;
   onEnvironment: (on: boolean) => void;
   onEnvironmentBlur: (amount: number) => void;
+  onEnvironmentMap: (id: EnvMapId) => void;
 }) {
   const wireframe = useViewerStore((s) => s.wireframe);
   const environmentVisible = useViewerStore((s) => s.environmentVisible);
@@ -62,12 +65,12 @@ export function SceneToolbar({
         {icons.upload}
       </ToolButton>
       <ToolButton
-        label="Environment skybox  ·  right-click for blur"
+        label="Environment skybox  ·  right-click for maps and blur"
         active={environmentVisible}
         onClick={() => onEnvironment(!environmentVisible)}
         panelOpen={openPanel === "env"}
         onTogglePanel={() => toggle("env")}
-        panel={<EnvironmentPanel onBlur={onEnvironmentBlur} />}
+        panel={<EnvironmentPanel onBlur={onEnvironmentBlur} onMap={onEnvironmentMap} />}
       >
         {icons.environment}
       </ToolButton>
@@ -140,11 +143,32 @@ function ToolButton({
   );
 }
 
-function EnvironmentPanel({ onBlur }: { onBlur: (amount: number) => void }) {
+function EnvironmentPanel({
+  onBlur,
+  onMap,
+}: {
+  onBlur: (amount: number) => void;
+  onMap: (id: EnvMapId) => void;
+}) {
   const blur = useViewerStore((s) => s.environmentBlur);
+  const envMapId = useViewerStore((s) => s.envMapId);
   return (
     <div>
       <div style={panelTitle}>Environment</div>
+      <label style={{ display: "block", marginBottom: 12 }}>
+        <div style={{ color: theme.textDim, marginBottom: 6 }}>Map</div>
+        <select
+          value={envMapId}
+          onChange={(e) => onMap(e.target.value as EnvMapId)}
+          style={selectStyle}
+        >
+          {ENV_MAPS.map((map) => (
+            <option key={map.id} value={map.id}>
+              {map.label}
+            </option>
+          ))}
+        </select>
+      </label>
       <Slider label="Blur" value={blur} onChange={onBlur} />
     </div>
   );
@@ -202,7 +226,7 @@ const panelBox: CSSProperties = {
   top: 0,
   right: "100%",
   marginRight: 8,
-  width: 200,
+  width: 240,
   padding: 12,
   font: theme.font,
   zIndex: 11,
@@ -212,6 +236,19 @@ const panelTitle: CSSProperties = {
   fontWeight: 600,
   color: theme.text,
   marginBottom: 10,
+};
+
+const selectStyle: CSSProperties = {
+  width: "100%",
+  minWidth: 0,
+  border: theme.panelBorder,
+  borderRadius: 6,
+  background: theme.buttonBg,
+  color: theme.text,
+  font: theme.font,
+  padding: "7px 8px",
+  outline: "none",
+  cursor: "pointer",
 };
 
 // Tiny corner dot hinting "this button has a right-click panel".

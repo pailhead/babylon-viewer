@@ -132,6 +132,11 @@ export class Viewer {
     this.environment.setBlur(amount);
   }
 
+  /** Load and apply a cubemap environment (`.env` URL): skybox + IBL. */
+  async setEnvironment(url: string): Promise<void> {
+    await this.environment.setEnvironment(url);
+  }
+
   /** Toggle wireframe rendering across the current model's materials.
    *  Re-applied after each load (which brings its own materials). */
   setWireframe(on: boolean): void {

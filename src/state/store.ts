@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { DEFAULT_ENV_MAP_ID, type EnvMapId } from "../assets";
 import { DEFAULT_ENVIRONMENT_BLUR } from "../viewerDefaults";
 
 export type ModelId = "hero" | "fzk" | "schependomlaan" | "stress";
@@ -45,6 +46,7 @@ interface ViewerState {
   wireframe: boolean;
   environmentVisible: boolean;
   environmentBlur: number;
+  envMapId: EnvMapId;
   tree: LogicalTree | null;
   selectedId: string | null;
   requestLoad: (id: ModelId) => void;
@@ -59,6 +61,7 @@ interface ViewerState {
   setWireframe: (on: boolean) => void;
   setEnvironmentVisible: (on: boolean) => void;
   setEnvironmentBlur: (amount: number) => void;
+  setEnvMap: (id: EnvMapId) => void;
   setTree: (tree: LogicalTree | null) => void;
   selectElement: (id: string | null) => void;
   reset: () => void;
@@ -75,6 +78,7 @@ export const useViewerStore = create<ViewerState>((set) => ({
   wireframe: false,
   environmentVisible: true,
   environmentBlur: DEFAULT_ENVIRONMENT_BLUR,
+  envMapId: DEFAULT_ENV_MAP_ID,
   tree: null,
   selectedId: null,
   requestLoad: (id) => set({ status: "loading", modelId: id, error: null, tree: null, selectedId: null }),
@@ -88,7 +92,8 @@ export const useViewerStore = create<ViewerState>((set) => ({
   setWireframe: (wireframe) => set({ wireframe }),
   setEnvironmentVisible: (environmentVisible) => set({ environmentVisible }),
   setEnvironmentBlur: (environmentBlur) => set({ environmentBlur }),
+  setEnvMap: (envMapId) => set({ envMapId }),
   setTree: (tree) => set({ tree }),
   selectElement: (selectedId) => set({ selectedId }),
-  reset: () => set({ status: "idle", modelId: null, error: null, perf: null, instancing: false, instancingStats: null, frozen: false, wireframe: false, environmentVisible: true, environmentBlur: DEFAULT_ENVIRONMENT_BLUR, tree: null, selectedId: null }),
+  reset: () => set({ status: "idle", modelId: null, error: null, perf: null, instancing: false, instancingStats: null, frozen: false, wireframe: false, environmentVisible: true, environmentBlur: DEFAULT_ENVIRONMENT_BLUR, envMapId: DEFAULT_ENV_MAP_ID, tree: null, selectedId: null }),
 }));

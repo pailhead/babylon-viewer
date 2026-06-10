@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { useViewerStore } from "./store";
+import { DEFAULT_ENV_MAP_ID } from "../assets";
 
 describe("viewer store", () => {
   beforeEach(() => useViewerStore.getState().reset());
@@ -96,5 +97,15 @@ describe("viewer store — environment slice", () => {
 
     useViewerStore.getState().reset();
     expect(useViewerStore.getState().environmentBlur).toBe(0.5);
+  });
+
+  it("tracks the selected environment map and resets to the default", () => {
+    expect(useViewerStore.getState().envMapId).toBe(DEFAULT_ENV_MAP_ID);
+
+    useViewerStore.getState().setEnvMap("forest");
+    expect(useViewerStore.getState().envMapId).toBe("forest");
+
+    useViewerStore.getState().reset();
+    expect(useViewerStore.getState().envMapId).toBe(DEFAULT_ENV_MAP_ID);
   });
 });

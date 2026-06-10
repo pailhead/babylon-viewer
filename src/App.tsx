@@ -5,7 +5,7 @@ import { PerfHud } from "./ui/PerfHud";
 import { SceneToolbar } from "./ui/SceneToolbar";
 import { HierarchyPanel } from "./ui/HierarchyPanel";
 import { useViewerStore, type ModelId } from "./state/store";
-import { MODEL_URLS } from "./assets";
+import { DEFAULT_ENV_MAP_ID, ENV_MAP_URLS, MODEL_URLS, type EnvMapId } from "./assets";
 import type { Viewer } from "./engine/Viewer";
 
 export function App() {
@@ -76,6 +76,18 @@ export function App() {
     viewer.setEnvironmentBlur(amount);
   }
 
+  async function handleEnvironmentMap(id: EnvMapId) {
+    const viewer = viewerRef.current;
+    if (!viewer) return;
+    const store = useViewerStore.getState();
+    store.setEnvMap(id);
+    try {
+      await viewer.setEnvironment(ENV_MAP_URLS[id]);
+    } catch (e) {
+      console.error("Failed to load environment:", e);
+    }
+  }
+
   return (
     <div style={{ height: "100%", width: "100%", position: "relative" }}>
       <HierarchyPanel />
@@ -85,6 +97,7 @@ export function App() {
         onWireframe={handleWireframe}
         onEnvironment={handleEnvironment}
         onEnvironmentBlur={handleEnvironmentBlur}
+        onEnvironmentMap={handleEnvironmentMap}
       />
       <ModelPicker onPick={handlePick} />
       <ViewportCanvas
@@ -95,6 +108,12 @@ export function App() {
             useViewerStore.getState().setInstancingStats(s);
           v.onTree = (t) => useViewerStore.getState().setTree(t);
           v.onSelect = (id) => useViewerStore.getState().selectElement(id);
+          const { envMapId } = useViewerStore.getState();
+          if (envMapId !== DEFAULT_ENV_MAP_ID) {
+            v.setEnvironment(ENV_MAP_URLS[envMapId]).catch((e) => {
+              console.error("Failed to load environment:", e);
+            });
+          }
         }}
       />
       <PerfHud />
