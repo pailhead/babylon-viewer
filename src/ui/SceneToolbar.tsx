@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { ENV_MAPS, type EnvMapId } from "../assets";
-import { useViewerStore } from "../state/store";
+import { ENV_MAPS, MODEL_LABELS, type EnvMapId } from "../assets";
+import { useViewerStore, type ModelId } from "../state/store";
 import { theme, surface } from "./theme";
+
+const MODEL_IDS: ModelId[] = ["hero", "fzk", "schependomlaan", "stress"];
 
 /**
  * CAD-style vertical icon toolbar pinned to the upper-right of the viewport.
@@ -12,6 +14,7 @@ import { theme, surface } from "./theme";
  */
 export function SceneToolbar({
   onUpload,
+  onPick,
   onFrame,
   onWireframe,
   onEnvironment,
@@ -19,6 +22,7 @@ export function SceneToolbar({
   onEnvironmentMap,
 }: {
   onUpload: (file: File) => void;
+  onPick: (id: ModelId) => void;
   onFrame: () => void;
   onWireframe: (on: boolean) => void;
   onEnvironment: (on: boolean) => void;
@@ -61,7 +65,20 @@ export function SceneToolbar({
           e.target.value = ""; // allow re-selecting the same file
         }}
       />
-      <ToolButton label="Upload model (.glb / .gltf)" onClick={() => fileRef.current?.click()}>
+      <ToolButton
+        label="Upload model (.glb / .gltf)  ·  right-click for presets"
+        onClick={() => fileRef.current?.click()}
+        panelOpen={openPanel === "models"}
+        onTogglePanel={() => toggle("models")}
+        panel={
+          <ModelPresetPanel
+            onPick={(id) => {
+              setOpenPanel(null);
+              onPick(id);
+            }}
+          />
+        }
+      >
         {icons.upload}
       </ToolButton>
       <ToolButton
@@ -80,6 +97,50 @@ export function SceneToolbar({
       <ToolButton label="Wireframe" active={wireframe} onClick={() => onWireframe(!wireframe)}>
         {icons.wireframe}
       </ToolButton>
+    </div>
+  );
+}
+
+export function ModelPresetPanel({ onPick }: { onPick: (id: ModelId) => void }) {
+  const status = useViewerStore((s) => s.status);
+  const modelId = useViewerStore((s) => s.modelId);
+  const loading = status === "loading";
+
+  return <ModelPresetRows modelId={modelId} loading={loading} onPick={onPick} />;
+}
+
+export function ModelPresetRows({
+  modelId,
+  loading,
+  onPick,
+}: {
+  modelId: ModelId | null;
+  loading: boolean;
+  onPick: (id: ModelId) => void;
+}) {
+  return (
+    <div style={modelList}>
+      {MODEL_IDS.map((id) => {
+        const active = modelId === id;
+        return (
+          <button
+            key={id}
+            type="button"
+            disabled={loading}
+            aria-current={active ? "true" : undefined}
+            onClick={() => onPick(id)}
+            style={{
+              ...modelRow,
+              background: active ? theme.accentSoft : "transparent",
+              color: active ? theme.accent : loading ? theme.textFaint : theme.text,
+              borderColor: active ? theme.accentBorder : "transparent",
+              cursor: loading ? "default" : "pointer",
+            }}
+          >
+            {MODEL_LABELS[id]}
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -254,6 +315,27 @@ const panelTitle: CSSProperties = {
   fontWeight: 600,
   color: theme.text,
   marginBottom: 10,
+};
+
+const modelList: CSSProperties = {
+  display: "grid",
+  gap: 4,
+};
+
+const modelRow: CSSProperties = {
+  width: "100%",
+  minWidth: 0,
+  height: 34,
+  padding: "0 10px",
+  border: "1px solid transparent",
+  borderRadius: 6,
+  background: "transparent",
+  color: theme.text,
+  font: theme.font,
+  textAlign: "left",
+  whiteSpace: "nowrap",
+  overflow: "hidden",
+  textOverflow: "ellipsis",
 };
 
 const mapLabelRow: CSSProperties = {

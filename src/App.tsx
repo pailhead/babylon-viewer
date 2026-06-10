@@ -1,6 +1,5 @@
 import { useEffect, useRef } from "react";
 import { ViewportCanvas } from "./ui/ViewportCanvas";
-import { ModelPicker } from "./ui/ModelPicker";
 import { PerfHud } from "./ui/PerfHud";
 import { SceneToolbar } from "./ui/SceneToolbar";
 import { HierarchyPanel } from "./ui/HierarchyPanel";
@@ -99,13 +98,13 @@ export function App() {
       <HierarchyPanel />
       <SceneToolbar
         onUpload={handleUpload}
+        onPick={handlePick}
         onFrame={handleFrame}
         onWireframe={handleWireframe}
         onEnvironment={handleEnvironment}
         onEnvironmentBlur={handleEnvironmentBlur}
         onEnvironmentMap={handleEnvironmentMap}
       />
-      <ModelPicker onPick={handlePick} />
       <ViewportCanvas
         onReady={(v) => {
           viewerRef.current = v;
