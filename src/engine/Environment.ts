@@ -19,14 +19,51 @@ export class EnvironmentController {
   private texture: CubeTexture | null = null;
   private skybox: Mesh | null = null;
   private blur = DEFAULT_ENVIRONMENT_BLUR;
+  /** Bumped on every (re)load and on teardown. A load whose token no longer matches
+   *  the current one has been superseded or canceled and must not be wired in. */
+  private loadToken = 0;
+  /** Resolver for the in-flight load's wait, so teardown() can unblock a pending
+   *  setEnvironment after disposing its texture instead of leaving it hung forever. */
+  private cancelLoad: (() => void) | null = null;
 
   constructor(private readonly scene: Scene) {}
 
-  /** Dispose the previous environment, then load and apply `url` (a Babylon `.env`). */
+  /**
+   * Dispose the previous environment, then load and apply `url` (a Babylon `.env`).
+   *
+   * The load is cancelable: if the controller is disposed, or a newer `setEnvironment`
+   * supersedes this one, while the `.env` is still loading, this load is dropped — its
+   * half-loaded texture is disposed and never attached. That keeps a late load from
+   * uploading into a torn-down engine (the React StrictMode mount→dispose→mount race
+   * that produced "texParameter: no texture bound to target") or stomping a newer env.
+   */
   async setEnvironment(url: string): Promise<void> {
     this.teardown();
-    const texture = CubeTexture.CreateFromPrefilteredData(url, this.scene);
-    this.texture = texture;
+    const token = ++this.loadToken;
+
+    let texture!: CubeTexture;
+    try {
+      await new Promise<void>((resolve, reject) => {
+        this.cancelLoad = resolve; // teardown() calls this to unblock us, then disposes the texture
+        // Same args as CubeTexture.CreateFromPrefilteredData (prefiltered=true,
+        // createPolynomials=true — keeps the IBL diffuse spherical harmonics), but
+        // with onLoad/onError so we can await the fetch + GL upload and cancel it.
+        texture = new CubeTexture(
+          url, this.scene, null, false, null,
+          () => resolve(),
+          (message, exception) => reject(exception ?? new Error(message ?? "environment load failed")),
+          undefined, true, null, true,
+        );
+        this.texture = texture;
+      });
+    } catch (e) {
+      if (token === this.loadToken) this.teardown(); // failed load is still the current one
+      throw e;
+    }
+
+    // Superseded or disposed while loading: teardown() already disposed the texture.
+    if (token !== this.loadToken) return;
+
     // pbr=true, scale=1000, setGlobalEnvTexture=true (assigns scene.environmentTexture).
     this.skybox = this.scene.createDefaultSkybox(texture, true, 1000, this.blur, true);
     // Clicks should fall through the backdrop to the model behind it.
@@ -59,6 +96,11 @@ export class EnvironmentController {
   }
 
   private teardown(): void {
+    // Invalidate any in-flight load (so it won't be wired in) and unblock its wait
+    // before we dispose the texture out from under it.
+    this.loadToken++;
+    this.cancelLoad?.();
+    this.cancelLoad = null;
     // dispose(doNotRecurse=false, disposeMaterialAndTextures=true) frees the skybox's
     // cloned SKYBOX_MODE material + its texture.
     this.skybox?.dispose(false, true);
