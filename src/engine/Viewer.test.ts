@@ -1,0 +1,29 @@
+import { describe, it, expect } from "vitest";
+import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
+import { Scene } from "@babylonjs/core/scene";
+import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
+import { AssetContainer } from "@babylonjs/core/assetContainer";
+import { setContainerWireframe } from "./Viewer";
+
+describe("Viewer wireframe material targeting", () => {
+  it("toggles only the current model container materials, leaving the background material alone", () => {
+    const engine = new NullEngine();
+    const scene = new Scene(engine);
+    const modelMaterial = new StandardMaterial("model", scene);
+    const backgroundMaterial = new StandardMaterial("background-skybox", scene);
+    const container = new AssetContainer(scene);
+    container.materials.push(modelMaterial);
+
+    setContainerWireframe(container, true);
+
+    expect(modelMaterial.wireframe).toBe(true);
+    expect(backgroundMaterial.wireframe).toBe(false);
+
+    setContainerWireframe(container, false);
+
+    expect(modelMaterial.wireframe).toBe(false);
+    expect(backgroundMaterial.wireframe).toBe(false);
+
+    engine.dispose();
+  });
+});

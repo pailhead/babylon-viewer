@@ -22,6 +22,10 @@ import { EnvironmentController } from "./Environment";
 import { ENVIRONMENT_URL } from "../assets";
 import type { LogicalTree } from "../state/store";
 
+export function setContainerWireframe(container: AssetContainer | null, on: boolean): void {
+  for (const material of container?.materials ?? []) material.wireframe = on;
+}
+
 export class Viewer {
   readonly engine: Engine;
   readonly scene: Scene;
@@ -128,11 +132,11 @@ export class Viewer {
     this.environment.setBlur(amount);
   }
 
-  /** Toggle wireframe rendering across every material currently in the scene.
+  /** Toggle wireframe rendering across the current model's materials.
    *  Re-applied after each load (which brings its own materials). */
   setWireframe(on: boolean): void {
     this.wireframe = on;
-    for (const m of this.scene.materials) m.wireframe = on;
+    setContainerWireframe(this.current, on);
     // Wireframe meshes shouldn't be outlined — drop or restore the highlight to match.
     this.selection?.refresh();
   }

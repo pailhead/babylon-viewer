@@ -99,7 +99,7 @@ export class SelectionManager {
       mat.disableLighting = true;
       this.wireMaterial = mat;
     }
-    // The global wireframe toggle flips `wireframe` on every scene material, so re-assert it here.
+    // This selection-only material should always render as lines when it is used.
     this.wireMaterial.wireframe = true;
     return this.wireMaterial;
   }
