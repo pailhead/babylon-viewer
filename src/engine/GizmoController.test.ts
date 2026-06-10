@@ -73,4 +73,47 @@ describe("GizmoController", () => {
     gc.dispose();
     engine.dispose();
   });
+
+  it("on re-selection, restores dropped meshes and rebuilds the pivot for the rest", () => {
+    const engine = new NullEngine();
+    const scene = new Scene(engine);
+    const storey = new TransformNode("storey", scene);
+    const a = CreateBox("a", { size: 1 }, scene);
+    const b = CreateBox("b", { size: 1 }, scene);
+    const c = CreateBox("c", { size: 1 }, scene);
+    a.position.set(0, 0, 0);
+    b.position.set(4, 0, 0);
+    c.position.set(8, 0, 0);
+    tag(a, "GID-A");
+    tag(b, "GID-B");
+    tag(c, "GID-C");
+    a.parent = storey;
+    b.parent = storey;
+    c.parent = storey;
+    a.computeWorldMatrix(true);
+    b.computeWorldMatrix(true);
+    c.computeWorldMatrix(true);
+    const logical = LogicalScene.fromRoots([storey]);
+
+    const gc = new GizmoController(scene, logical, {
+      holdForEdit: () => {},
+      releaseAfterEdit: () => {},
+      onClear: () => {},
+    });
+
+    gc.setSelection(["GID-A", "GID-B"]);
+    const firstPivot = a.parent as TransformNode;
+
+    gc.setSelection(["GID-B", "GID-C"]);
+    // A dropped out → restored to storey. B and C share a NEW pivot at their midpoint (x=6).
+    expect(a.parent).toBe(storey);
+    expect(b.parent).toBe(c.parent);
+    expect(b.parent).not.toBe(storey);
+    expect(b.parent).not.toBe(firstPivot);
+    const secondPivot = b.parent as TransformNode;
+    expect(secondPivot.position.x).toBeCloseTo(6);
+
+    gc.dispose();
+    engine.dispose();
+  });
 });

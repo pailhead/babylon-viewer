@@ -49,10 +49,9 @@ export class GizmoController {
     const meshes = ids
       .map((id) => this.logical.meshForId(id))
       .filter((m): m is AbstractMesh => !!m);
-    if (meshes.length === 0) {
-      this.manager.attachToNode(null);
-      return;
-    }
+    if (meshes.length === 0) return; // detach() above already cleared the gizmo
+    // Thaw every mesh we're about to attach; detach() must release this same set
+    // (it iterates this.attached) so no selected mesh is left permanently thawed.
     for (const mesh of meshes) {
       this.hooks.holdForEdit(mesh); // thaw before we read/refresh its world transform
       mesh.computeWorldMatrix(true);
@@ -70,6 +69,9 @@ export class GizmoController {
   /** Restore reparented meshes and tear down the current pivot. */
   private detach(): void {
     for (const { mesh, parent } of this.attached) {
+      // A mesh can be disposed while selected (e.g. model reload); skip it so we
+      // don't setParent/refreeze a dead node and abort the rest of teardown.
+      if (mesh.isDisposed()) continue;
       mesh.setParent(parent);
       this.hooks.releaseAfterEdit(mesh);
     }
