@@ -4,6 +4,7 @@ import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { CubeTexture } from "@babylonjs/core/Materials/Textures/cubeTexture";
+import { DEFAULT_ENVIRONMENT_BLUR } from "../viewerDefaults";
 
 /**
  * Owns the scene's cubemap environment: a prefiltered `.env` CubeTexture driving
@@ -17,7 +18,7 @@ import { CubeTexture } from "@babylonjs/core/Materials/Textures/cubeTexture";
 export class EnvironmentController {
   private texture: CubeTexture | null = null;
   private skybox: Mesh | null = null;
-  private blur = 0;
+  private blur = DEFAULT_ENVIRONMENT_BLUR;
 
   constructor(private readonly scene: Scene) {}
 
@@ -26,8 +27,8 @@ export class EnvironmentController {
     this.teardown();
     const texture = CubeTexture.CreateFromPrefilteredData(url, this.scene);
     this.texture = texture;
-    // pbr=true, scale=1000, blur=0, setGlobalEnvTexture=true (assigns scene.environmentTexture).
-    this.skybox = this.scene.createDefaultSkybox(texture, true, 1000, 0, true);
+    // pbr=true, scale=1000, setGlobalEnvTexture=true (assigns scene.environmentTexture).
+    this.skybox = this.scene.createDefaultSkybox(texture, true, 1000, this.blur, true);
     // Clicks should fall through the backdrop to the model behind it.
     if (this.skybox) this.skybox.isPickable = false;
     this.setBlur(this.blur); // re-apply any blur set before this (re)load

@@ -1,0 +1,1 @@
+export const DEFAULT_ENVIRONMENT_BLUR = 0.5;

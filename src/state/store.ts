@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { DEFAULT_ENVIRONMENT_BLUR } from "../viewerDefaults";
 
 export type ModelId = "hero" | "fzk" | "schependomlaan" | "stress";
 export type LoadStatus = "idle" | "loading" | "ready" | "error";
@@ -73,7 +74,7 @@ export const useViewerStore = create<ViewerState>((set) => ({
   frozen: false,
   wireframe: false,
   environmentVisible: true,
-  environmentBlur: 0,
+  environmentBlur: DEFAULT_ENVIRONMENT_BLUR,
   tree: null,
   selectedId: null,
   requestLoad: (id) => set({ status: "loading", modelId: id, error: null, tree: null, selectedId: null }),
@@ -89,5 +90,5 @@ export const useViewerStore = create<ViewerState>((set) => ({
   setEnvironmentBlur: (environmentBlur) => set({ environmentBlur }),
   setTree: (tree) => set({ tree }),
   selectElement: (selectedId) => set({ selectedId }),
-  reset: () => set({ status: "idle", modelId: null, error: null, perf: null, instancing: false, instancingStats: null, frozen: false, wireframe: false, environmentVisible: true, environmentBlur: 0, tree: null, selectedId: null }),
+  reset: () => set({ status: "idle", modelId: null, error: null, perf: null, instancing: false, instancingStats: null, frozen: false, wireframe: false, environmentVisible: true, environmentBlur: DEFAULT_ENVIRONMENT_BLUR, tree: null, selectedId: null }),
 }));

@@ -84,3 +84,17 @@ describe("viewer store — hierarchy slice", () => {
     expect(useViewerStore.getState().selectedId).toBeNull();
   });
 });
+
+describe("viewer store — environment slice", () => {
+  beforeEach(() => useViewerStore.getState().reset());
+
+  it("starts and resets with a half-blurred environment", () => {
+    expect(useViewerStore.getState().environmentBlur).toBe(0.5);
+
+    useViewerStore.getState().setEnvironmentBlur(0.1);
+    expect(useViewerStore.getState().environmentBlur).toBe(0.1);
+
+    useViewerStore.getState().reset();
+    expect(useViewerStore.getState().environmentBlur).toBe(0.5);
+  });
+});
