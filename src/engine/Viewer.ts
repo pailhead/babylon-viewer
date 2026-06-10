@@ -7,7 +7,7 @@ import { Color4 } from "@babylonjs/core/Maths/math.color";
 import type { AssetContainer } from "@babylonjs/core/assetContainer";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
-import { frameCameraToMeshes } from "./camera";
+import { frameCameraToMeshes, keepPanningScaledToZoom } from "./camera";
 import { loadModelIntoScene } from "./GltfLoader";
 import { PerfMonitor } from "./perf/PerfMonitor";
 import type { PerfSnapshot } from "../state/store";
@@ -28,6 +28,7 @@ export class Viewer {
   readonly camera: ArcRotateCamera;
   private current: AssetContainer | null = null;
   private readonly onResize = () => this.engine.resize();
+  private readonly stopPanningScale: () => void;
   private readonly perf: PerfMonitor;
   private readonly instancingPass = new InstancingPass();
   private staticFrozen = false;
@@ -51,6 +52,7 @@ export class Viewer {
     this.camera = new ArcRotateCamera("camera", Math.PI / 3, Math.PI / 3, 10, Vector3.Zero(), this.scene);
     this.camera.attachControl(canvas, true);
     this.camera.wheelDeltaPercentage = 0.01;
+    this.stopPanningScale = keepPanningScaledToZoom(this.camera);
     new HemisphericLight("light", new Vector3(0.3, 1, 0.2), this.scene);
     this.engine.runRenderLoop(() => this.scene.render());
     window.addEventListener("resize", this.onResize);
@@ -121,6 +123,11 @@ export class Viewer {
     this.environment.setSkyboxVisible(visible);
   }
 
+  /** Blur the visible skybox backdrop (0..1). */
+  setEnvironmentBlur(amount: number): void {
+    this.environment.setBlur(amount);
+  }
+
   /** Toggle wireframe rendering across every material currently in the scene.
    *  Re-applied after each load (which brings its own materials). */
   setWireframe(on: boolean): void {
@@ -164,6 +171,7 @@ export class Viewer {
   }
 
   dispose(): void {
+    this.stopPanningScale();
     this.disposeSelection();
     this.environment.dispose();
     window.removeEventListener("resize", this.onResize);

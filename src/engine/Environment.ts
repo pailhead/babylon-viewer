@@ -2,6 +2,7 @@ import "@babylonjs/core/Helpers/sceneHelpers"; // augments Scene with createDefa
 import type { Scene } from "@babylonjs/core/scene";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import type { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { CubeTexture } from "@babylonjs/core/Materials/Textures/cubeTexture";
 
 /**
@@ -16,6 +17,7 @@ import { CubeTexture } from "@babylonjs/core/Materials/Textures/cubeTexture";
 export class EnvironmentController {
   private texture: CubeTexture | null = null;
   private skybox: Mesh | null = null;
+  private blur = 0;
 
   constructor(private readonly scene: Scene) {}
 
@@ -28,6 +30,15 @@ export class EnvironmentController {
     this.skybox = this.scene.createDefaultSkybox(texture, true, 1000, 0, true);
     // Clicks should fall through the backdrop to the model behind it.
     if (this.skybox) this.skybox.isPickable = false;
+    this.setBlur(this.blur); // re-apply any blur set before this (re)load
+  }
+
+  /** Blur the visible skybox backdrop (0 = sharp, 1 = fully blurred) by sampling coarser
+   *  mips of the prefiltered `.env` via the skybox material's microSurface. IBL is untouched. */
+  setBlur(amount: number): void {
+    this.blur = Math.min(Math.max(amount, 0), 1);
+    const mat = this.skybox?.material as PBRMaterial | null | undefined;
+    if (mat) mat.microSurface = 1 - this.blur;
   }
 
   /** Show/hide the visible skybox backdrop without touching IBL: `scene.environmentTexture`

@@ -1,30 +1,52 @@
-import { useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useViewerStore } from "../state/store";
 import { theme, surface } from "./theme";
 
 /**
  * CAD-style vertical icon toolbar pinned to the upper-right of the viewport.
- * Toggle buttons (wireframe) light up orange when active; action buttons
- * (upload, frame) flash on click. The environment button is a placeholder
- * until EnvironmentController is wired into the Viewer.
+ * Left-click runs a button's action (toggle/upload/frame). A button may also
+ * carry a settings disclosure panel, revealed by RIGHT-clicking it — the panel
+ * floats to the left of the toolbar, aligned with its button. Only one panel is
+ * open at a time; clicking outside or pressing Escape closes it.
  */
 export function SceneToolbar({
   onUpload,
   onFrame,
   onWireframe,
   onEnvironment,
+  onEnvironmentBlur,
 }: {
   onUpload: (file: File) => void;
   onFrame: () => void;
   onWireframe: (on: boolean) => void;
   onEnvironment: (on: boolean) => void;
+  onEnvironmentBlur: (amount: number) => void;
 }) {
   const wireframe = useViewerStore((s) => s.wireframe);
   const environmentVisible = useViewerStore((s) => s.environmentVisible);
   const fileRef = useRef<HTMLInputElement>(null);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const [openPanel, setOpenPanel] = useState<string | null>(null);
+
+  // Dismiss the open panel on outside-click or Escape (standard popover behavior).
+  useEffect(() => {
+    if (!openPanel) return;
+    const onDown = (e: MouseEvent) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setOpenPanel(null);
+    };
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpenPanel(null);
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [openPanel]);
+
+  const toggle = (id: string) => setOpenPanel((cur) => (cur === id ? null : id));
 
   return (
-    <div style={wrap}>
+    <div ref={wrapRef} style={wrap}>
       <input
         ref={fileRef}
         type="file"
@@ -40,20 +62,19 @@ export function SceneToolbar({
         {icons.upload}
       </ToolButton>
       <ToolButton
-        label="Environment skybox"
+        label="Environment skybox  ·  right-click for blur"
         active={environmentVisible}
         onClick={() => onEnvironment(!environmentVisible)}
+        panelOpen={openPanel === "env"}
+        onTogglePanel={() => toggle("env")}
+        panel={<EnvironmentPanel onBlur={onEnvironmentBlur} />}
       >
         {icons.environment}
       </ToolButton>
       <ToolButton label="Frame camera to model" onClick={onFrame}>
         {icons.frame}
       </ToolButton>
-      <ToolButton
-        label="Wireframe"
-        active={wireframe}
-        onClick={() => onWireframe(!wireframe)}
-      >
+      <ToolButton label="Wireframe" active={wireframe} onClick={() => onWireframe(!wireframe)}>
         {icons.wireframe}
       </ToolButton>
     </div>
@@ -66,15 +87,22 @@ function ToolButton({
   active = false,
   disabled = false,
   onClick,
+  panel,
+  panelOpen = false,
+  onTogglePanel,
 }: {
   children: ReactNode;
   label: string;
   active?: boolean;
   disabled?: boolean;
   onClick?: () => void;
+  panel?: ReactNode;
+  panelOpen?: boolean;
+  onTogglePanel?: () => void;
 }) {
   const [hover, setHover] = useState(false);
   const style: CSSProperties = {
+    position: "relative",
     width: 40,
     height: 40,
     display: "grid",
@@ -89,17 +117,70 @@ function ToolButton({
     padding: 0,
   };
   return (
-    <button
-      title={label}
-      aria-label={label}
-      disabled={disabled}
-      onClick={onClick}
-      onMouseEnter={() => setHover(true)}
-      onMouseLeave={() => setHover(false)}
-      style={style}
-    >
-      {children}
-    </button>
+    <div style={{ position: "relative", display: "flex" }}>
+      <button
+        title={label}
+        aria-label={label}
+        disabled={disabled}
+        onClick={onClick}
+        onContextMenu={(e) => {
+          if (!panel) return;
+          e.preventDefault(); // suppress native menu; reveal the settings panel instead
+          onTogglePanel?.();
+        }}
+        onMouseEnter={() => setHover(true)}
+        onMouseLeave={() => setHover(false)}
+        style={style}
+      >
+        {children}
+        {panel && <span style={panelHint} />}
+      </button>
+      {panel && panelOpen && <div style={panelBox}>{panel}</div>}
+    </div>
+  );
+}
+
+function EnvironmentPanel({ onBlur }: { onBlur: (amount: number) => void }) {
+  const blur = useViewerStore((s) => s.environmentBlur);
+  return (
+    <div>
+      <div style={panelTitle}>Environment</div>
+      <Slider label="Blur" value={blur} onChange={onBlur} />
+    </div>
+  );
+}
+
+function Slider({
+  label,
+  value,
+  min = 0,
+  max = 1,
+  step = 0.01,
+  onChange,
+}: {
+  label: string;
+  value: number;
+  min?: number;
+  max?: number;
+  step?: number;
+  onChange: (v: number) => void;
+}) {
+  return (
+    <label style={{ display: "block" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6 }}>
+        <span style={{ color: theme.textDim }}>{label}</span>
+        <span style={{ color: theme.text, font: theme.fontMono }}>{value.toFixed(2)}</span>
+      </div>
+      <input
+        type="range"
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        onChange={(e) => onChange(parseFloat(e.target.value))}
+        style={{ width: "100%", accentColor: theme.accent, cursor: "pointer" }}
+      />
+    </label>
   );
 }
 
@@ -113,6 +194,35 @@ const wrap: CSSProperties = {
   flexDirection: "column",
   gap: 4,
   padding: 4,
+};
+
+const panelBox: CSSProperties = {
+  ...surface,
+  position: "absolute",
+  top: 0,
+  right: "100%",
+  marginRight: 8,
+  width: 200,
+  padding: 12,
+  font: theme.font,
+  zIndex: 11,
+};
+
+const panelTitle: CSSProperties = {
+  fontWeight: 600,
+  color: theme.text,
+  marginBottom: 10,
+};
+
+// Tiny corner dot hinting "this button has a right-click panel".
+const panelHint: CSSProperties = {
+  position: "absolute",
+  right: 5,
+  bottom: 5,
+  width: 4,
+  height: 4,
+  borderRadius: "50%",
+  background: theme.textDim,
 };
 
 // 20px stroke icons inheriting `currentColor` from the button.

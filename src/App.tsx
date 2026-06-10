@@ -69,6 +69,13 @@ export function App() {
     viewer.setEnvironmentVisible(on);
   }
 
+  function handleEnvironmentBlur(amount: number) {
+    const viewer = viewerRef.current;
+    if (!viewer) return;
+    useViewerStore.getState().setEnvironmentBlur(amount);
+    viewer.setEnvironmentBlur(amount);
+  }
+
   return (
     <div style={{ height: "100%", width: "100%", position: "relative" }}>
       <HierarchyPanel />
@@ -77,6 +84,7 @@ export function App() {
         onFrame={handleFrame}
         onWireframe={handleWireframe}
         onEnvironment={handleEnvironment}
+        onEnvironmentBlur={handleEnvironmentBlur}
       />
       <ModelPicker onPick={handlePick} />
       <ViewportCanvas
