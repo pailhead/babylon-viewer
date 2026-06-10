@@ -85,6 +85,11 @@ export class GizmoController {
     this.manager.positionGizmoEnabled = this.mode === "translate";
     this.manager.rotationGizmoEnabled = this.mode === "rotate";
     this.manager.scaleGizmoEnabled = this.mode === "scale";
+    // Add the XY/YZ/XZ plane-drag handles to the translate gizmo (off by default,
+    // and reset whenever positionGizmoEnabled recreates the gizmo, so re-assert here).
+    if (this.manager.gizmos.positionGizmo) {
+      this.manager.gizmos.positionGizmo.planarGizmoEnabled = true;
+    }
     // Re-assert attachment so the freshly enabled gizmo binds to the pivot.
     if (this.pivot) this.manager.attachToNode(this.pivot);
   }
