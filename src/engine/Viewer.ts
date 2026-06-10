@@ -8,7 +8,9 @@ import type { AssetContainer } from "@babylonjs/core/assetContainer";
 import { frameCameraToMeshes } from "./camera";
 import { loadModelIntoScene } from "./GltfLoader";
 import { PerfMonitor } from "./perf/PerfMonitor";
-import type { PerfSnapshot } from "../state/store";
+import type { PerfSnapshot, HashBenchmark } from "../state/store";
+import { WorkerBridge } from "./workers/WorkerBridge";
+import { benchmarkHashing } from "./workers/geometryBenchmark";
 
 export class Viewer {
   readonly engine: Engine;
@@ -17,9 +19,11 @@ export class Viewer {
   private current: AssetContainer | null = null;
   private readonly onResize = () => this.engine.resize();
   private readonly perf: PerfMonitor;
+  private readonly bridge = new WorkerBridge();
   private lastPerfMs = 0;
   /** Set by the app to receive throttled perf snapshots (~3 Hz). */
   onPerfSample?: (snapshot: PerfSnapshot) => void;
+  onHashBench?: (b: HashBenchmark) => void;
 
   constructor(canvas: HTMLCanvasElement) {
     this.engine = new Engine(canvas, true, { preserveDrawingBuffer: true, stencil: true });
@@ -48,12 +52,14 @@ export class Viewer {
     const container = await loadModelIntoScene(this.scene, url);
     this.current = container;
     frameCameraToMeshes(this.camera, this.scene.meshes);
+    benchmarkHashing(this.scene, this.bridge).then((b) => this.onHashBench?.(b)).catch(() => {});
   }
 
   dispose(): void {
     window.removeEventListener("resize", this.onResize);
     this.current?.dispose();
     this.perf.dispose();
+    this.bridge.dispose();
     this.scene.dispose();
     this.engine.dispose();
   }
