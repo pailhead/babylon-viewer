@@ -6,7 +6,6 @@ export type LoadStatus = "idle" | "loading" | "ready" | "error";
 export interface PerfSnapshot {
   fps: number;
   cpuMs: number;
-  gpuMs: number;
   drawCalls: number;
   activeMeshes: number;
   totalMeshes: number;

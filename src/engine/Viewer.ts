@@ -52,7 +52,7 @@ export class Viewer {
     const container = await loadModelIntoScene(this.scene, url);
     this.current = container;
     frameCameraToMeshes(this.camera, this.scene.meshes);
-    benchmarkHashing(this.scene, this.bridge).then((b) => this.onHashBench?.(b)).catch(() => {});
+    benchmarkHashing(this.scene, this.bridge).then((b) => this.onHashBench?.(b)).catch((e) => console.error("[hashBench]", e));
   }
 
   dispose(): void {
