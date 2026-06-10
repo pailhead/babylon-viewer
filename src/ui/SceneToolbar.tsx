@@ -19,6 +19,7 @@ export function SceneToolbar({
   onWireframe,
   onEnvironment,
   onEnvironmentBlur,
+  onEnvironmentIntensity,
   onEnvironmentMap,
 }: {
   onUpload: (file: File) => void;
@@ -27,6 +28,7 @@ export function SceneToolbar({
   onWireframe: (on: boolean) => void;
   onEnvironment: (on: boolean) => void;
   onEnvironmentBlur: (amount: number) => void;
+  onEnvironmentIntensity: (amount: number) => void;
   onEnvironmentMap: (id: EnvMapId) => void;
 }) {
   const wireframe = useViewerStore((s) => s.wireframe);
@@ -87,7 +89,13 @@ export function SceneToolbar({
         onClick={() => onEnvironment(!environmentVisible)}
         panelOpen={openPanel === "env"}
         onTogglePanel={() => toggle("env")}
-        panel={<EnvironmentPanel onBlur={onEnvironmentBlur} onMap={onEnvironmentMap} />}
+        panel={
+          <EnvironmentPanel
+            onBlur={onEnvironmentBlur}
+            onIntensity={onEnvironmentIntensity}
+            onMap={onEnvironmentMap}
+          />
+        }
       >
         {icons.environment}
       </ToolButton>
@@ -204,14 +212,17 @@ function ToolButton({
   );
 }
 
-function EnvironmentPanel({
+export function EnvironmentPanel({
   onBlur,
+  onIntensity,
   onMap,
 }: {
   onBlur: (amount: number) => void;
+  onIntensity: (amount: number) => void;
   onMap: (id: EnvMapId) => void;
 }) {
   const blur = useViewerStore((s) => s.environmentBlur);
+  const intensity = useViewerStore((s) => s.environmentIntensity);
   const envMapId = useViewerStore((s) => s.envMapId);
   const envMapLoading = useViewerStore((s) => s.envMapLoading);
   return (
@@ -248,7 +259,10 @@ function EnvironmentPanel({
           ))}
         </select>
       </label>
-      <Slider label="Blur" value={blur} onChange={onBlur} />
+      <div style={{ display: "grid", gap: 12 }}>
+        <Slider label="Blur" value={blur} onChange={onBlur} />
+        <Slider label="Intensity" value={intensity} max={2} onChange={onIntensity} />
+      </div>
     </div>
   );
 }

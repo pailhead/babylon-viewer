@@ -141,6 +141,11 @@ export class Viewer {
     this.environment.setBlur(amount);
   }
 
+  /** Scale the environment skybox brightness and IBL/reflections (0..2). */
+  setEnvironmentIntensity(amount: number): void {
+    this.environment.setIntensity(amount);
+  }
+
   /** Load and apply a cubemap environment (`.env` URL): skybox + IBL. */
   async setEnvironment(url: string): Promise<void> {
     await this.environment.setEnvironment(url);

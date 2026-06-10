@@ -63,7 +63,7 @@ describe("EnvironmentController", () => {
   });
 
   it("maps the default slider blur to 80% of its value when an environment first loads", async () => {
-    const material = { microSurface: 1 };
+    const material = { microSurface: 1, environmentIntensity: 0 };
     const skybox = {
       material,
       isPickable: true,
@@ -72,6 +72,8 @@ describe("EnvironmentController", () => {
     };
     const scene = {
       environmentTexture: null,
+      environmentIntensity: 0,
+      iblIntensity: 0,
       createDefaultSkybox: vi.fn().mockReturnValue(skybox),
     } as unknown as Scene;
 
@@ -82,7 +84,44 @@ describe("EnvironmentController", () => {
     const texture = cubeTextureMock.latest as unknown as CubeTexture;
     expect(scene.createDefaultSkybox).toHaveBeenCalledWith(texture, true, 1000, 0.4, true);
     expect(material.microSurface).toBe(0.6);
+    expect(material.environmentIntensity).toBe(1);
+    expect(scene.environmentIntensity).toBe(1);
+    expect(scene.iblIntensity).toBe(1);
     expect(skybox.isPickable).toBe(false);
+  });
+
+  it("clamps and applies intensity to scene IBL and the visible skybox", async () => {
+    const material = { microSurface: 1, environmentIntensity: 1 };
+    const skybox = {
+      material,
+      isPickable: true,
+      dispose: vi.fn(),
+      setEnabled: vi.fn(),
+    };
+    const scene = {
+      environmentTexture: null,
+      environmentIntensity: 1,
+      iblIntensity: 1,
+      createDefaultSkybox: vi.fn().mockReturnValue(skybox),
+    } as unknown as Scene;
+
+    const env = new EnvironmentController(scene);
+    await env.setEnvironment("example.env");
+
+    env.setIntensity(1.75);
+    expect(material.environmentIntensity).toBe(1.75);
+    expect(scene.environmentIntensity).toBe(1.75);
+    expect(scene.iblIntensity).toBe(1.75);
+
+    env.setIntensity(3);
+    expect(material.environmentIntensity).toBe(2);
+    expect(scene.environmentIntensity).toBe(2);
+    expect(scene.iblIntensity).toBe(2);
+
+    env.setIntensity(-1);
+    expect(material.environmentIntensity).toBe(0);
+    expect(scene.environmentIntensity).toBe(0);
+    expect(scene.iblIntensity).toBe(0);
   });
 
   it("maps the maximum slider blur to 0.8 effective cubemap blur", async () => {

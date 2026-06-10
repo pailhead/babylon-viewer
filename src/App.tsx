@@ -75,6 +75,13 @@ export function App() {
     viewer.setEnvironmentBlur(amount);
   }
 
+  function handleEnvironmentIntensity(amount: number) {
+    const viewer = viewerRef.current;
+    if (!viewer) return;
+    useViewerStore.getState().setEnvironmentIntensity(amount);
+    viewer.setEnvironmentIntensity(amount);
+  }
+
   async function handleEnvironmentMap(id: EnvMapId) {
     const viewer = viewerRef.current;
     if (!viewer) return;
@@ -103,6 +110,7 @@ export function App() {
         onWireframe={handleWireframe}
         onEnvironment={handleEnvironment}
         onEnvironmentBlur={handleEnvironmentBlur}
+        onEnvironmentIntensity={handleEnvironmentIntensity}
         onEnvironmentMap={handleEnvironmentMap}
       />
       <ViewportCanvas

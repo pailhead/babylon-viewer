@@ -32,4 +32,8 @@ describe("Viewer environment API", () => {
   it("exposes an environment swap method for UI controls", () => {
     expect(typeof Viewer.prototype.setEnvironment).toBe("function");
   });
+
+  it("exposes an environment intensity method for UI controls", () => {
+    expect(typeof Viewer.prototype.setEnvironmentIntensity).toBe("function");
+  });
 });

@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { DEFAULT_ENV_MAP_ID, type EnvMapId } from "../assets";
-import { DEFAULT_ENVIRONMENT_BLUR } from "../viewerDefaults";
+import { DEFAULT_ENVIRONMENT_BLUR, DEFAULT_ENVIRONMENT_INTENSITY } from "../viewerDefaults";
 
 export type ModelId = "hero" | "fzk" | "schependomlaan" | "stress";
 export type LoadStatus = "idle" | "loading" | "ready" | "error";
@@ -46,6 +46,7 @@ interface ViewerState {
   wireframe: boolean;
   environmentVisible: boolean;
   environmentBlur: number;
+  environmentIntensity: number;
   envMapId: EnvMapId;
   envMapLoading: boolean;
   tree: LogicalTree | null;
@@ -64,6 +65,7 @@ interface ViewerState {
   setWireframe: (on: boolean) => void;
   setEnvironmentVisible: (on: boolean) => void;
   setEnvironmentBlur: (amount: number) => void;
+  setEnvironmentIntensity: (amount: number) => void;
   setEnvMap: (id: EnvMapId) => void;
   setEnvMapLoading: (loading: boolean) => void;
   setTree: (tree: LogicalTree | null) => void;
@@ -85,6 +87,7 @@ export const useViewerStore = create<ViewerState>((set) => ({
   wireframe: false,
   environmentVisible: true,
   environmentBlur: DEFAULT_ENVIRONMENT_BLUR,
+  environmentIntensity: DEFAULT_ENVIRONMENT_INTENSITY,
   envMapId: DEFAULT_ENV_MAP_ID,
   envMapLoading: false,
   tree: null,
@@ -101,6 +104,7 @@ export const useViewerStore = create<ViewerState>((set) => ({
   setWireframe: (wireframe) => set({ wireframe }),
   setEnvironmentVisible: (environmentVisible) => set({ environmentVisible }),
   setEnvironmentBlur: (environmentBlur) => set({ environmentBlur }),
+  setEnvironmentIntensity: (environmentIntensity) => set({ environmentIntensity }),
   setEnvMap: (envMapId) => set({ envMapId }),
   setEnvMapLoading: (envMapLoading) => set({ envMapLoading }),
   setTree: (tree) => set({ tree }),
@@ -113,5 +117,5 @@ export const useViewerStore = create<ViewerState>((set) => ({
       return { selectedIds, selectedId: selectedIds[0] ?? null };
     }),
   clearSelection: () => set({ selectedIds: [], selectedId: null }),
-  reset: () => set({ status: "idle", modelId: null, error: null, perf: null, instancing: false, instancingStats: null, frozen: false, wireframe: false, environmentVisible: true, environmentBlur: DEFAULT_ENVIRONMENT_BLUR, envMapId: DEFAULT_ENV_MAP_ID, envMapLoading: false, tree: null, selectedId: null, selectedIds: [] }),
+  reset: () => set({ status: "idle", modelId: null, error: null, perf: null, instancing: false, instancingStats: null, frozen: false, wireframe: false, environmentVisible: true, environmentBlur: DEFAULT_ENVIRONMENT_BLUR, environmentIntensity: DEFAULT_ENVIRONMENT_INTENSITY, envMapId: DEFAULT_ENV_MAP_ID, envMapLoading: false, tree: null, selectedId: null, selectedIds: [] }),
 }));

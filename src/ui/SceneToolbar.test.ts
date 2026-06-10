@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { MODEL_LABELS } from "../assets";
-import { ModelPresetRows } from "./SceneToolbar";
+import { EnvironmentPanel, ModelPresetRows } from "./SceneToolbar";
 
 describe("ModelPresetRows", () => {
   it("renders the four preset models as rows and marks the current model", () => {
@@ -14,5 +14,22 @@ describe("ModelPresetRows", () => {
       expect(html).toContain(MODEL_LABELS[id]);
     }
     expect(html).toContain('aria-current="true"');
+  });
+});
+
+describe("EnvironmentPanel", () => {
+  it("renders an intensity slider from 0 to 2 with the default value", () => {
+    const html = renderToStaticMarkup(
+      createElement(EnvironmentPanel, {
+        onBlur: vi.fn(),
+        onIntensity: vi.fn(),
+        onMap: vi.fn(),
+      }),
+    );
+
+    expect(html).toContain("Intensity");
+    expect(html).toContain('min="0"');
+    expect(html).toContain('max="2"');
+    expect(html).toContain('value="1"');
   });
 });

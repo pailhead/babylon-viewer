@@ -6,7 +6,11 @@ import type { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import type { BaseTexture } from "@babylonjs/core/Materials/Textures/baseTexture";
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { CubeTexture } from "@babylonjs/core/Materials/Textures/cubeTexture";
-import { DEFAULT_ENVIRONMENT_BLUR, MAX_EFFECTIVE_ENVIRONMENT_BLUR } from "../viewerDefaults";
+import {
+  DEFAULT_ENVIRONMENT_BLUR,
+  DEFAULT_ENVIRONMENT_INTENSITY,
+  MAX_EFFECTIVE_ENVIRONMENT_BLUR,
+} from "../viewerDefaults";
 
 /**
  * Owns the scene's cubemap environment: a prefiltered `.env` CubeTexture driving
@@ -24,6 +28,7 @@ export class EnvironmentController {
   private skyboxReflectionTexture: BaseTexture | null = null;
   private skyboxVisible = true;
   private blur = DEFAULT_ENVIRONMENT_BLUR;
+  private intensity = DEFAULT_ENVIRONMENT_INTENSITY;
   /** Bumped on every (re)load and on teardown. A load whose token no longer matches
    *  the current one has been superseded or canceled and must not be wired in. */
   private loadToken = 0;
@@ -83,6 +88,7 @@ export class EnvironmentController {
       this.texture = texture;
       this.skybox?.setEnabled(this.skyboxVisible);
       this.setBlur(this.blur); // re-apply any blur set before this (re)load
+      this.setIntensity(this.intensity); // re-apply any intensity set before this (re)load
       this.disposeTexture(previousTexture);
       return;
     }
@@ -95,6 +101,7 @@ export class EnvironmentController {
     if (this.skybox) this.skybox.isPickable = false;
     this.skybox?.setEnabled(this.skyboxVisible);
     this.setBlur(this.blur); // re-apply any blur set before this (re)load
+    this.setIntensity(this.intensity); // re-apply any intensity set before this (re)load
     this.disposeEnvironment(previousTexture, previousSkybox);
   }
 
@@ -104,6 +111,15 @@ export class EnvironmentController {
     this.blur = Math.min(Math.max(amount, 0), 1);
     const mat = this.skybox?.material as PBRMaterial | null | undefined;
     if (mat) mat.microSurface = 1 - this.effectiveBlur();
+  }
+
+  /** Scale the visible skybox plus scene IBL/reflections (0 = off, 1 = default, 2 = double). */
+  setIntensity(amount: number): void {
+    this.intensity = Math.min(Math.max(amount, 0), 2);
+    this.scene.environmentIntensity = this.intensity;
+    this.scene.iblIntensity = this.intensity;
+    const mat = this.skybox?.material as PBRMaterial | null | undefined;
+    if (mat) mat.environmentIntensity = this.intensity;
   }
 
   /** Show/hide the visible skybox backdrop without touching IBL: `scene.environmentTexture`

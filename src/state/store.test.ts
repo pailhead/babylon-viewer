@@ -99,6 +99,16 @@ describe("viewer store — environment slice", () => {
     expect(useViewerStore.getState().environmentBlur).toBe(0.5);
   });
 
+  it("starts and resets with default environment intensity", () => {
+    expect(useViewerStore.getState().environmentIntensity).toBe(1);
+
+    useViewerStore.getState().setEnvironmentIntensity(1.5);
+    expect(useViewerStore.getState().environmentIntensity).toBe(1.5);
+
+    useViewerStore.getState().reset();
+    expect(useViewerStore.getState().environmentIntensity).toBe(1);
+  });
+
   it("tracks the selected environment map and resets to the default", () => {
     expect(useViewerStore.getState().envMapId).toBe(DEFAULT_ENV_MAP_ID);
 
