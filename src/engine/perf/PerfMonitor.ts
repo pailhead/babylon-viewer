@@ -1,4 +1,5 @@
 import { SceneInstrumentation } from "@babylonjs/core/Instrumentation/sceneInstrumentation";
+import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { Scene } from "@babylonjs/core/scene";
 import type { Engine } from "@babylonjs/core/Engines/engine";
 import type { PerfSnapshot } from "../../state/store";
@@ -15,14 +16,20 @@ export class PerfMonitor {
   }
 
   sample(): PerfSnapshot {
+    // Count only real geometry — skip synthetic wrappers like the glTF
+    // loader's empty "__root__" mesh, which has no vertices.
+    const active = this.scene.getActiveMeshes();
+    let activeMeshes = 0;
+    for (let i = 0; i < active.length; i++) if (hasGeometry(active.data[i])) activeMeshes++;
+
     return {
       fps: Math.round(this.engine.getFps()),
       cpuMs: round2(this.sceneInstr.frameTimeCounter.lastSecAverage),
       evalMs: round2(this.sceneInstr.activeMeshesEvaluationTimeCounter.lastSecAverage),
       renderMs: round2(this.sceneInstr.renderTimeCounter.lastSecAverage),
       drawCalls: this.sceneInstr.drawCallsCounter.current,
-      activeMeshes: this.scene.getActiveMeshes().length,
-      totalMeshes: this.scene.meshes.length,
+      activeMeshes,
+      totalMeshes: this.scene.meshes.filter(hasGeometry).length,
     };
   }
 
@@ -33,4 +40,8 @@ export class PerfMonitor {
 
 function round2(n: number): number {
   return Number.isFinite(n) ? Math.round(n * 100) / 100 : 0;
+}
+
+function hasGeometry(mesh: AbstractMesh): boolean {
+  return mesh.getTotalVertices() > 0;
 }
