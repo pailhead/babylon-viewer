@@ -22,7 +22,14 @@ export class SelectionManager {
     private readonly scene: Scene,
     private readonly logical: LogicalScene,
   ) {
-    this.highlight = new HighlightLayer("selection", scene);
+    this.highlight = new HighlightLayer("selection", scene, {
+      // Render a crisp edge stroke instead of a soft radial glow.
+      isStroke: true,
+      blurHorizontalSize: 0.5,
+      blurVerticalSize: 0.5,
+    });
+    // Outline only — no glow bleeding across the mesh interior.
+    this.highlight.innerGlow = false;
     this.pickObserver = scene.onPointerObservable.add((info) => {
       if (info.type !== PointerEventTypes.POINTERTAP) return;
       const pick = info.pickInfo;
