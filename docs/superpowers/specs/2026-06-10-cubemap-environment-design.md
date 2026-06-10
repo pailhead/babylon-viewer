@@ -106,19 +106,27 @@ and independent of the glTF load, so there's no need to gate it on `status`.
 
 ## Skybox vs. far clip plane
 
-`frameCameraToMeshes` shrinks the camera `maxZ` to the model's half-diagonal (the fix that
-stopped the sub-metre hero from being clipped). A naive skybox box would be clipped by that
-small far plane.
+`frameCameraToMeshes` sets the camera `maxZ` to `halfDiagonal * 100`, which varies per
+model (tiny for the sub-metre hero, large for BIM). A naive fixed-size skybox box would be
+clipped by a small far plane.
 
-**Fix:** build the skybox so it is independent of the far plane:
-- `infiniteDistance = true` on the skybox mesh (it follows the camera, stays centered), and
-- a material that does **not** write depth (renders behind all geometry regardless of `maxZ`).
+**Fix — use Babylon's built-in flags.** `scene.createDefaultSkybox(tex, /*pbr*/ true,
+scale, blur)` (from the `@babylonjs/core/Helpers/sceneHelpers` side-effect import) creates a
+skybox mesh and sets both:
+- `infiniteDistance = true` — the box follows the camera, always centered, and
+- `ignoreCameraMaxZ = true` — Babylon renders it ignoring the camera's far plane, so it is
+  **never clipped regardless of `maxZ`**.
 
-This is the Babylon equivalent of three.js rendering `scene.background` in its own pass.
-Implementation may use `scene.createDefaultSkybox(tex, /*pbr*/ true, scale, blur)` if its
-output satisfies the no-clip requirement, otherwise a manual `CreateBox` + PBR/Standard
-skybox material with the two properties above. The acceptance criterion is behavioral: the
-skybox is never clipped for any of the four demo models (sub-metre hero through large BIM).
+Together these make the skybox fully independent of the per-model camera tuning, with no
+manual `maxZ`-tracking or resize-on-load logic needed. This is the Babylon equivalent of
+three.js rendering `scene.background` in its own pass. We use `createDefaultSkybox` directly
+rather than a hand-built box. The acceptance criterion is behavioral: the skybox is never
+clipped for any of the four demo models (sub-metre hero through large BIM).
+
+`createDefaultSkybox` clones the env texture into its own skybox material (set to
+`SKYBOX_MODE`), separate from `scene.environmentTexture` used for IBL. Teardown therefore
+disposes both the skybox mesh **with its material+textures** (`skybox.dispose(false, true)`)
+and the env `CubeTexture`.
 
 ## Testing
 
