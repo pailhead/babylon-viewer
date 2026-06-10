@@ -2,10 +2,14 @@ import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { PointerEventTypes } from "@babylonjs/core/Events/pointerEvents";
 import type { PointerInfo } from "@babylonjs/core/Events/pointerEvents";
 import type { Observer } from "@babylonjs/core/Misc/observable";
-import type { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { InstancedMesh } from "@babylonjs/core/Meshes/instancedMesh";
+import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import { Quaternion } from "@babylonjs/core/Maths/math.vector";
 import type { Scene } from "@babylonjs/core/scene";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import type { Material } from "@babylonjs/core/Materials/material";
+import { Constants } from "@babylonjs/core/Engines/constants";
 // Side-effect: registers the scene component HighlightLayer depends on.
 import "@babylonjs/core/Layers/effectLayerSceneComponent";
 import { HighlightLayer } from "@babylonjs/core/Layers/highlightLayer";
@@ -22,6 +26,8 @@ export class SelectionManager {
   /** The mesh currently wearing `wireMaterial`, and the material to put back. */
   private swappedMesh: Mesh | null = null;
   private swappedOriginal: Material | null = null;
+  /** Throwaway Mesh standing in for a selected InstancedMesh (see `resolveTarget`). */
+  private instanceClone: Mesh | null = null;
   /** Set by the owner (Viewer); fired when the user taps in the viewport. */
   onPick?: (id: string | null) => void;
 
@@ -55,10 +61,10 @@ export class SelectionManager {
   selectById(id: string | null): void {
     if (id === this.currentId) return;
     const prev = this.currentId ? this.logical.meshForId(this.currentId) : undefined;
-    if (prev) this.clearVisual(prev as Mesh);
+    if (prev) this.clearVisual(prev);
     this.currentId = id;
     const next = id ? this.logical.meshForId(id) : undefined;
-    if (next) this.applyVisual(next as Mesh);
+    if (next) this.applyVisual(next);
   }
 
   /** Re-apply the current selection's visual — call after a wireframe toggle, which
@@ -66,29 +72,55 @@ export class SelectionManager {
   refresh(): void {
     const mesh = this.currentId ? this.logical.meshForId(this.currentId) : undefined;
     if (!mesh) return;
-    this.clearVisual(mesh as Mesh);
-    this.applyVisual(mesh as Mesh);
+    this.clearVisual(mesh);
+    this.applyVisual(mesh);
   }
 
-  /** Wireframe mesh → paint its lines yellow (the outline layer has no faces to grab).
-   *  Solid mesh → draw the edge outline. */
-  private applyVisual(mesh: Mesh): void {
-    if (mesh.material?.wireframe) {
-      this.swappedMesh = mesh;
-      this.swappedOriginal = mesh.material;
-      mesh.material = this.wireframeMaterial();
+  /** The real Mesh a selection acts on. An InstancedMesh shares its source's geometry and
+   *  can't be fed to HighlightLayer or take its own material, so we stand in a throwaway clone
+   *  pinned to the instance's world transform and highlight that exactly like any other mesh. */
+  private resolveTarget(mesh: AbstractMesh): Mesh | null {
+    if (mesh instanceof Mesh) return mesh;
+    if (!(mesh instanceof InstancedMesh)) return null;
+    const clone = mesh.sourceMesh.clone(`${mesh.name}__sel`, null, true);
+    if (!clone) return null;
+    clone.parent = null;
+    clone.isPickable = false; // picks should hit the real instance, not this overlay
+    clone.rotationQuaternion ??= new Quaternion();
+    clone.unfreezeWorldMatrix();
+    mesh.computeWorldMatrix(true).decompose(clone.scaling, clone.rotationQuaternion, clone.position);
+    this.instanceClone = clone;
+    return clone;
+  }
+
+  /** Wireframe Mesh → paint its lines yellow (the outline layer has no faces to grab).
+   *  Solid Mesh → draw the edge outline. */
+  private applyVisual(mesh: AbstractMesh): void {
+    const target = this.resolveTarget(mesh);
+    if (!target) return;
+    if (target.material?.wireframe) {
+      this.swappedMesh = target;
+      this.swappedOriginal = target.material;
+      target.material = this.wireframeMaterial();
     } else {
-      this.highlight.addMesh(mesh, HIGHLIGHT);
+      this.highlight.addMesh(target, HIGHLIGHT);
     }
   }
 
-  /** Undo whatever applyVisual did to `mesh`: drop the outline and/or restore its material. */
-  private clearVisual(mesh: Mesh): void {
-    this.highlight.removeMesh(mesh);
-    if (this.swappedMesh === mesh) {
-      mesh.material = this.swappedOriginal;
+  /** Undo whatever applyVisual did: drop the outline, restore a swapped material, and
+   *  dispose the instance stand-in clone if one was created. */
+  private clearVisual(mesh: AbstractMesh): void {
+    const target = mesh instanceof Mesh ? mesh : this.instanceClone;
+    if (!target) return;
+    this.highlight.removeMesh(target);
+    if (this.swappedMesh === target) {
+      target.material = this.swappedOriginal;
       this.swappedMesh = null;
       this.swappedOriginal = null;
+    }
+    if (target === this.instanceClone) {
+      this.instanceClone.dispose();
+      this.instanceClone = null;
     }
   }
 
@@ -97,6 +129,12 @@ export class SelectionManager {
       const mat = new StandardMaterial("selection-wire", this.scene);
       mat.emissiveColor = HIGHLIGHT;
       mat.disableLighting = true;
+      // Draw the selection lines over everything, ignoring occlusion — matches the
+      // HighlightLayer outline used for solid meshes, which composites on top as a
+      // post-process. ALWAYS makes the depth test always pass; disableDepthWrite
+      // keeps the lines from polluting the depth buffer for later draws.
+      mat.depthFunction = Constants.ALWAYS;
+      mat.disableDepthWrite = true;
       this.wireMaterial = mat;
     }
     // This selection-only material should always render as lines when it is used.
@@ -107,6 +145,8 @@ export class SelectionManager {
   dispose(): void {
     this.scene.onPointerObservable.remove(this.pickObserver);
     if (this.swappedMesh) this.swappedMesh.material = this.swappedOriginal;
+    this.instanceClone?.dispose();
+    this.instanceClone = null;
     this.wireMaterial?.dispose();
     this.highlight.dispose();
     this.currentId = null;

@@ -17,7 +17,9 @@ import { DEFAULT_ENVIRONMENT_BLUR, MAX_EFFECTIVE_ENVIRONMENT_BLUR } from "../vie
  */
 export class EnvironmentController {
   private texture: CubeTexture | null = null;
+  private pendingTexture: CubeTexture | null = null;
   private skybox: Mesh | null = null;
+  private skyboxVisible = true;
   private blur = DEFAULT_ENVIRONMENT_BLUR;
   /** Bumped on every (re)load and on teardown. A load whose token no longer matches
    *  the current one has been superseded or canceled and must not be wired in. */
@@ -29,16 +31,17 @@ export class EnvironmentController {
   constructor(private readonly scene: Scene) {}
 
   /**
-   * Dispose the previous environment, then load and apply `url` (a Babylon `.env`).
+   * Load and apply `url` (a Babylon `.env`), keeping the previous environment
+   * active until the replacement has fully loaded.
    *
    * The load is cancelable: if the controller is disposed, or a newer `setEnvironment`
-   * supersedes this one, while the `.env` is still loading, this load is dropped — its
-   * half-loaded texture is disposed and never attached. That keeps a late load from
-   * uploading into a torn-down engine (the React StrictMode mount→dispose→mount race
-   * that produced "texParameter: no texture bound to target") or stomping a newer env.
+   * supersedes this one, while the `.env` is still loading, this load is dropped.
+   * That keeps a late load from uploading into a torn-down engine (the React
+   * StrictMode mount→dispose→mount race that produced "texParameter: no texture bound
+   * to target") or stomping a newer env.
    */
   async setEnvironment(url: string): Promise<void> {
-    this.teardown();
+    this.cancelPendingLoad();
     const token = ++this.loadToken;
 
     let texture!: CubeTexture;
@@ -54,21 +57,35 @@ export class EnvironmentController {
           (message, exception) => reject(exception ?? new Error(message ?? "environment load failed")),
           undefined, true, null, true,
         );
-        this.texture = texture;
+        this.pendingTexture = texture;
       });
     } catch (e) {
-      if (token === this.loadToken) this.teardown(); // failed load is still the current one
+      if (token === this.loadToken) {
+        this.cancelLoad = null;
+        this.pendingTexture?.dispose();
+        this.pendingTexture = null;
+      }
       throw e;
     }
 
-    // Superseded or disposed while loading: teardown() already disposed the texture.
+    // Superseded or disposed while loading: cancelPendingLoad() already disposed it.
     if (token !== this.loadToken) return;
 
+    this.cancelLoad = null;
+    this.pendingTexture = null;
+
+    const previousTexture = this.texture;
+    const previousSkybox = this.skybox;
+
     // pbr=true, scale=1000, setGlobalEnvTexture=true (assigns scene.environmentTexture).
-    this.skybox = this.scene.createDefaultSkybox(texture, true, 1000, this.effectiveBlur(), true);
+    const nextSkybox = this.scene.createDefaultSkybox(texture, true, 1000, this.effectiveBlur(), true);
+    this.texture = texture;
+    this.skybox = nextSkybox;
     // Clicks should fall through the backdrop to the model behind it.
     if (this.skybox) this.skybox.isPickable = false;
+    this.skybox?.setEnabled(this.skyboxVisible);
     this.setBlur(this.blur); // re-apply any blur set before this (re)load
+    this.disposeEnvironment(previousTexture, previousSkybox);
   }
 
   /** Blur the visible skybox backdrop (0 = sharp, 1 = fully blurred) by sampling coarser
@@ -82,6 +99,7 @@ export class EnvironmentController {
   /** Show/hide the visible skybox backdrop without touching IBL: `scene.environmentTexture`
    *  stays assigned, so PBR lighting/reflections persist even when the skybox is hidden. */
   setSkyboxVisible(visible: boolean): void {
+    this.skyboxVisible = visible;
     this.skybox?.setEnabled(visible);
   }
 
@@ -99,17 +117,27 @@ export class EnvironmentController {
     // Invalidate any in-flight load (so it won't be wired in) and unblock its wait
     // before we dispose the texture out from under it.
     this.loadToken++;
+    this.cancelPendingLoad();
+    this.disposeEnvironment(this.texture, this.skybox);
+    this.texture = null;
+    this.skybox = null;
+  }
+
+  private cancelPendingLoad(): void {
     this.cancelLoad?.();
     this.cancelLoad = null;
+    this.pendingTexture?.dispose();
+    this.pendingTexture = null;
+  }
+
+  private disposeEnvironment(texture: CubeTexture | null, skybox: Mesh | null): void {
     // dispose(doNotRecurse=false, disposeMaterialAndTextures=true) frees the skybox's
     // cloned SKYBOX_MODE material + its texture.
-    this.skybox?.dispose(false, true);
-    this.skybox = null;
-    if (this.scene.environmentTexture === this.texture) {
+    skybox?.dispose(false, true);
+    if (this.scene.environmentTexture === texture) {
       this.scene.environmentTexture = null;
     }
-    this.texture?.dispose();
-    this.texture = null;
+    texture?.dispose();
   }
 
   private effectiveBlur(): number {

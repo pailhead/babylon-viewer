@@ -80,11 +80,17 @@ export function App() {
     const viewer = viewerRef.current;
     if (!viewer) return;
     const store = useViewerStore.getState();
+    const previousEnvMapId = store.envMapId;
+    if (id === previousEnvMapId || store.envMapLoading) return;
     store.setEnvMap(id);
+    store.setEnvMapLoading(true);
     try {
       await viewer.setEnvironment(ENV_MAP_URLS[id]);
     } catch (e) {
+      store.setEnvMap(previousEnvMapId);
       console.error("Failed to load environment:", e);
+    } finally {
+      store.setEnvMapLoading(false);
     }
   }
 
@@ -110,9 +116,14 @@ export function App() {
           v.onSelect = (id) => useViewerStore.getState().selectElement(id);
           const { envMapId } = useViewerStore.getState();
           if (envMapId !== DEFAULT_ENV_MAP_ID) {
-            v.setEnvironment(ENV_MAP_URLS[envMapId]).catch((e) => {
-              console.error("Failed to load environment:", e);
-            });
+            const store = useViewerStore.getState();
+            store.setEnvMapLoading(true);
+            v.setEnvironment(ENV_MAP_URLS[envMapId])
+              .catch((e) => {
+                store.setEnvMap(DEFAULT_ENV_MAP_ID);
+                console.error("Failed to load environment:", e);
+              })
+              .finally(() => store.setEnvMapLoading(false));
           }
         }}
       />

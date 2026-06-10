@@ -1,7 +1,6 @@
 import { Engine } from "@babylonjs/core/Engines/engine";
 import { Scene } from "@babylonjs/core/scene";
 import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
-import { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Color4 } from "@babylonjs/core/Maths/math.color";
 import type { AssetContainer } from "@babylonjs/core/assetContainer";
@@ -57,7 +56,8 @@ export class Viewer {
     this.camera.attachControl(canvas, true);
     this.camera.wheelDeltaPercentage = 0.01;
     this.stopPanningScale = keepPanningScaledToZoom(this.camera);
-    new HemisphericLight("light", new Vector3(0.3, 1, 0.2), this.scene);
+    // No analytical lights: PBR materials are lit entirely by the .env IBL
+    // (scene.environmentTexture). Until the .env resolves, the model renders dark.
     this.engine.runRenderLoop(() => this.scene.render());
     window.addEventListener("resize", this.onResize);
     this.perf = new PerfMonitor(this.scene, this.engine);

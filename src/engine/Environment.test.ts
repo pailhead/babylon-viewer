@@ -5,15 +5,23 @@ import type { CubeTexture } from "@babylonjs/core/Materials/Textures/cubeTexture
 import { EnvironmentController } from "./Environment";
 
 const cubeTextureMock = vi.hoisted(() => ({
-  latest: null as { dispose: ReturnType<typeof vi.fn> } | null,
+  latest: null as any,
+  created: [] as any[],
+  autoLoad: true,
 }));
 
 vi.mock("@babylonjs/core/Materials/Textures/cubeTexture", () => ({
   CubeTexture: Object.assign(
-    vi.fn().mockImplementation((_url, _scene, _extensions, _noMipmap, _files, onLoad) => {
-      const texture = { dispose: vi.fn() };
+    vi.fn().mockImplementation((url, _scene, _extensions, _noMipmap, _files, onLoad, onError) => {
+      const texture = {
+        url,
+        dispose: vi.fn(),
+        load: () => onLoad?.(),
+        fail: (message = "load failed") => onError?.(message),
+      };
       cubeTextureMock.latest = texture;
-      onLoad?.();
+      cubeTextureMock.created.push(texture);
+      if (cubeTextureMock.autoLoad) onLoad?.();
       return texture;
     }),
     {
@@ -32,6 +40,8 @@ afterEach(() => {
   engine?.dispose();
   engine = null;
   cubeTextureMock.latest = null;
+  cubeTextureMock.created = [];
+  cubeTextureMock.autoLoad = true;
   vi.clearAllMocks();
 });
 
@@ -88,5 +98,51 @@ describe("EnvironmentController", () => {
     env.setBlur(1);
 
     expect(material.microSurface).toBeCloseTo(0.2);
+  });
+
+  it("keeps the current environment active while the replacement environment loads", async () => {
+    cubeTextureMock.autoLoad = false;
+
+    const firstSkybox = {
+      material: { microSurface: 1 },
+      isPickable: true,
+      dispose: vi.fn(),
+      setEnabled: vi.fn(),
+    };
+    const secondSkybox = {
+      material: { microSurface: 1 },
+      isPickable: true,
+      dispose: vi.fn(),
+      setEnabled: vi.fn(),
+    };
+    const skyboxes = [firstSkybox, secondSkybox];
+    const scene = {
+      environmentTexture: null,
+      createDefaultSkybox: vi.fn().mockImplementation((texture) => {
+        scene.environmentTexture = texture;
+        return skyboxes.shift();
+      }),
+    } as unknown as Scene;
+
+    const env = new EnvironmentController(scene);
+
+    const firstLoad = env.setEnvironment("first.env");
+    const firstTexture = cubeTextureMock.created[0];
+    firstTexture.load();
+    await firstLoad;
+
+    const secondLoad = env.setEnvironment("second.env");
+    const secondTexture = cubeTextureMock.created[1];
+
+    expect(scene.environmentTexture).toBe(firstTexture);
+    expect(firstSkybox.dispose).not.toHaveBeenCalled();
+    expect(firstTexture.dispose).not.toHaveBeenCalled();
+
+    secondTexture.load();
+    await secondLoad;
+
+    expect(scene.environmentTexture).toBe(secondTexture);
+    expect(firstSkybox.dispose).toHaveBeenCalledWith(false, true);
+    expect(firstTexture.dispose).toHaveBeenCalledOnce();
   });
 });

@@ -152,15 +152,33 @@ function EnvironmentPanel({
 }) {
   const blur = useViewerStore((s) => s.environmentBlur);
   const envMapId = useViewerStore((s) => s.envMapId);
+  const envMapLoading = useViewerStore((s) => s.envMapLoading);
   return (
     <div>
       <div style={panelTitle}>Environment</div>
       <label style={{ display: "block", marginBottom: 12 }}>
-        <div style={{ color: theme.textDim, marginBottom: 6 }}>Map</div>
+        <div style={mapLabelRow}>
+          <span>Map</span>
+          {envMapLoading && (
+            <>
+              <style>{spinnerKeyframes}</style>
+              <span
+                aria-label="Environment map loading"
+                title="Loading environment map"
+                style={spinnerStyle}
+              />
+            </>
+          )}
+        </div>
         <select
           value={envMapId}
+          disabled={envMapLoading}
           onChange={(e) => onMap(e.target.value as EnvMapId)}
-          style={selectStyle}
+          style={{
+            ...selectStyle,
+            cursor: envMapLoading ? "wait" : "pointer",
+            opacity: envMapLoading ? 0.72 : 1,
+          }}
         >
           {ENV_MAPS.map((map) => (
             <option key={map.id} value={map.id}>
@@ -238,6 +256,15 @@ const panelTitle: CSSProperties = {
   marginBottom: 10,
 };
 
+const mapLabelRow: CSSProperties = {
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "space-between",
+  color: theme.textDim,
+  marginBottom: 6,
+  minHeight: 18,
+};
+
 const selectStyle: CSSProperties = {
   width: "100%",
   minWidth: 0,
@@ -249,6 +276,17 @@ const selectStyle: CSSProperties = {
   padding: "7px 8px",
   outline: "none",
   cursor: "pointer",
+};
+
+const spinnerKeyframes = "@keyframes env-map-spin { to { transform: rotate(360deg); } }";
+
+const spinnerStyle: CSSProperties = {
+  width: 13,
+  height: 13,
+  borderRadius: "50%",
+  border: `2px solid ${theme.textFaint}`,
+  borderTopColor: theme.accent,
+  animation: "env-map-spin 700ms linear infinite",
 };
 
 // Tiny corner dot hinting "this button has a right-click panel".

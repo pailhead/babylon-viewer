@@ -3,6 +3,7 @@ import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
+import "@babylonjs/core/Meshes/instancedMesh"; // side-effect: registers Mesh.createInstance
 import type { Node } from "@babylonjs/core/node";
 import { LogicalScene } from "./LogicalScene";
 import { SelectionManager } from "./SelectionManager";
@@ -45,6 +46,33 @@ describe("SelectionManager", () => {
 
     sel.dispose();
     expect(sel.selectedId).toBeNull();
+    engine.dispose();
+  });
+
+  it("selects an InstancedMesh element without crashing (HighlightLayer needs a real Mesh)", () => {
+    const engine = new NullEngine();
+    const scene = new Scene(engine);
+    const source = CreateBox("source", { size: 1 }, scene);
+    tag(source, "GID-SRC");
+    // glTF instancing / InstancingPass collapse identical geometry into InstancedMesh nodes,
+    // which are AbstractMesh but NOT Mesh — they lack onBeforeBindObservable.
+    const instance = source.createInstance("inst");
+    tag(instance, "GID-INST");
+    const logical = LogicalScene.fromRoots([source, instance]);
+
+    const sel = new SelectionManager(scene, logical);
+    expect(() => sel.selectById("GID-INST")).not.toThrow();
+    expect(sel.selectedId).toBe("GID-INST");
+    // The instance is highlighted via a throwaway clone pinned to its transform.
+    const clone = scene.getMeshByName("inst__sel");
+    expect(clone).not.toBeNull();
+    expect(clone!.position.equals(instance.position)).toBe(true);
+
+    // Selecting away disposes the stand-in clone (no leak).
+    sel.selectById("GID-SRC");
+    expect(scene.getMeshByName("inst__sel")).toBeNull();
+
+    sel.dispose();
     engine.dispose();
   });
 });
