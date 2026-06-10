@@ -53,3 +53,34 @@ describe("viewer store — instancing slice", () => {
     expect(useViewerStore.getState().instancingStats).toBeNull();
   });
 });
+
+describe("viewer store — hierarchy slice", () => {
+  beforeEach(() => useViewerStore.getState().reset());
+
+  it("holds a tree and a selection, and clears them on load/reset", () => {
+    expect(useViewerStore.getState().tree).toBeNull();
+    expect(useViewerStore.getState().selectedId).toBeNull();
+
+    const tree = {
+      rootIds: ["a"],
+      nodes: {
+        a: { id: "a", name: "A", parentId: null, childIds: ["b"], selectable: false },
+        b: { id: "b", name: "B", parentId: "a", childIds: [], selectable: true },
+      },
+    };
+    useViewerStore.getState().setTree(tree);
+    useViewerStore.getState().selectElement("b");
+    expect(useViewerStore.getState().tree).toBe(tree);
+    expect(useViewerStore.getState().selectedId).toBe("b");
+
+    useViewerStore.getState().requestLoad("fzk");
+    expect(useViewerStore.getState().tree).toBeNull();
+    expect(useViewerStore.getState().selectedId).toBeNull();
+
+    useViewerStore.getState().setTree(tree);
+    useViewerStore.getState().selectElement("b");
+    useViewerStore.getState().reset();
+    expect(useViewerStore.getState().tree).toBeNull();
+    expect(useViewerStore.getState().selectedId).toBeNull();
+  });
+});

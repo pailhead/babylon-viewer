@@ -18,6 +18,21 @@ export interface InstancingStats {
   instancesCreated: number;
 }
 
+export interface ElementNode {
+  id: string;
+  name: string;
+  ifcType?: string;
+  parentId: string | null;
+  childIds: string[];
+  /** False for pure transform/group nodes (no geometry) — not pickable. */
+  selectable: boolean;
+}
+
+export interface LogicalTree {
+  rootIds: string[];
+  nodes: Record<string, ElementNode>;
+}
+
 interface ViewerState {
   status: LoadStatus;
   modelId: ModelId | null;
@@ -26,6 +41,8 @@ interface ViewerState {
   instancing: boolean;
   instancingStats: InstancingStats | null;
   frozen: boolean;
+  tree: LogicalTree | null;
+  selectedId: string | null;
   requestLoad: (id: ModelId) => void;
   loadSucceeded: () => void;
   loadFailed: (error: string) => void;
@@ -33,6 +50,8 @@ interface ViewerState {
   setInstancing: (on: boolean) => void;
   setInstancingStats: (s: InstancingStats | null) => void;
   setFrozen: (on: boolean) => void;
+  setTree: (tree: LogicalTree | null) => void;
+  selectElement: (id: string | null) => void;
   reset: () => void;
 }
 
@@ -44,12 +63,16 @@ export const useViewerStore = create<ViewerState>((set) => ({
   instancing: false,
   instancingStats: null,
   frozen: false,
-  requestLoad: (id) => set({ status: "loading", modelId: id, error: null }),
+  tree: null,
+  selectedId: null,
+  requestLoad: (id) => set({ status: "loading", modelId: id, error: null, tree: null, selectedId: null }),
   loadSucceeded: () => set({ status: "ready" }),
   loadFailed: (error) => set({ status: "error", error }),
   setPerf: (perf) => set({ perf }),
   setInstancing: (instancing) => set({ instancing }),
   setInstancingStats: (instancingStats) => set({ instancingStats }),
   setFrozen: (frozen) => set({ frozen }),
-  reset: () => set({ status: "idle", modelId: null, error: null, perf: null, instancing: false, instancingStats: null, frozen: false }),
+  setTree: (tree) => set({ tree }),
+  selectElement: (selectedId) => set({ selectedId }),
+  reset: () => set({ status: "idle", modelId: null, error: null, perf: null, instancing: false, instancingStats: null, frozen: false, tree: null, selectedId: null }),
 }));
