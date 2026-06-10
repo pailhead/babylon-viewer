@@ -2,6 +2,7 @@ import { useRef } from "react";
 import { ViewportCanvas } from "./ui/ViewportCanvas";
 import { ModelPicker } from "./ui/ModelPicker";
 import { PerfHud } from "./ui/PerfHud";
+import { WorkerPanel } from "./ui/WorkerPanel";
 import { useViewerStore, type ModelId } from "./state/store";
 import { MODEL_URLS } from "./assets";
 import type { Viewer } from "./engine/Viewer";
@@ -29,9 +30,11 @@ export function App() {
         onReady={(v) => {
           viewerRef.current = v;
           v.onPerfSample = (s) => useViewerStore.getState().setPerf(s);
+          v.onHashBench = (b) => useViewerStore.getState().setHashBench(b);
         }}
       />
       <PerfHud />
+      <WorkerPanel />
     </div>
   );
 }
