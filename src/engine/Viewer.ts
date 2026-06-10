@@ -17,6 +17,7 @@ import { setMeshesFrozen } from "./optimize/staticFreeze";
 import type { InstancingStats } from "../state/store";
 import { LogicalScene } from "./LogicalScene";
 import { SelectionManager } from "./SelectionManager";
+import { GizmoController } from "./GizmoController";
 import { EnvironmentController } from "./Environment";
 import { ENVIRONMENT_URL } from "../assets";
 import type { LogicalTree } from "../state/store";
@@ -42,11 +43,14 @@ export class Viewer {
   onInstancingStats?: (s: InstancingStats | null) => void;
   private logical: LogicalScene | null = null;
   private selection: SelectionManager | null = null;
+  private gizmo: GizmoController | null = null;
   private readonly environment: EnvironmentController;
   /** Set by the app to receive the logical tree after each load (or null on reset). */
   onTree?: (tree: LogicalTree | null) => void;
-  /** Set by the app to receive the id of a viewport pick (or null to clear). */
-  onSelect?: (id: string | null) => void;
+  /** Set by the app to receive a viewport pick: `id` (null to clear), `additive` = shift held. */
+  onSelect?: (id: string | null, additive: boolean) => void;
+  /** Set by the app; fired when the user presses Esc with the gizmo active. */
+  onClearSelection?: () => void;
 
   constructor(canvas: HTMLCanvasElement) {
     this.engine = new Engine(canvas, true, { preserveDrawingBuffer: true, stencil: true });
@@ -82,7 +86,7 @@ export class Viewer {
     this.instancingPass.revert();
     this.disposeSelection();
     this.onTree?.(null);
-    this.onSelect?.(null);
+    this.onSelect?.(null, false);
     this.current?.dispose();
     this.current = null;
     const container = await loadModelIntoScene(this.scene, url, { pluginExtension });
@@ -92,7 +96,12 @@ export class Viewer {
     if (this.wireframe) this.setWireframe(true);
     this.logical = LogicalScene.fromContainer(container);
     this.selection = new SelectionManager(this.scene, this.logical);
-    this.selection.onPick = (id) => this.onSelect?.(id);
+    this.selection.onPick = (id, additive) => this.onSelect?.(id, additive);
+    this.gizmo = new GizmoController(this.scene, this.logical, {
+      holdForEdit: (m) => this.holdForEdit(m),
+      releaseAfterEdit: (m) => this.releaseAfterEdit(m),
+      onClear: () => this.onClearSelection?.(),
+    });
     this.onTree?.(this.logical.tree);
   }
 
@@ -146,12 +155,15 @@ export class Viewer {
     this.selection?.refresh();
   }
 
-  /** Highlight an element by logical id, or clear when null. */
-  selectById(id: string | null): void {
-    this.selection?.selectById(id);
+  /** Drive the highlight + gizmo from the full selection set (empty → clear). */
+  setSelection(ids: string[]): void {
+    this.selection?.setSelection(ids);
+    this.gizmo?.setSelection(ids);
   }
 
   private disposeSelection(): void {
+    this.gizmo?.dispose();
+    this.gizmo = null;
     this.selection?.dispose();
     this.selection = null;
     this.logical?.dispose();
