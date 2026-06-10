@@ -29,6 +29,7 @@ export class Viewer {
   private readonly perf: PerfMonitor;
   private readonly instancingPass = new InstancingPass();
   private staticFrozen = false;
+  private wireframe = false;
   private lastPerfMs = 0;
   /** Set by the app to receive throttled perf snapshots (~3 Hz). */
   onPerfSample?: (snapshot: PerfSnapshot) => void;
@@ -60,18 +61,20 @@ export class Viewer {
     });
   }
 
-  /** Dispose any previous model, load `url`, frame the camera. */
-  async loadModel(url: string): Promise<void> {
+  /** Dispose any previous model, load `url`, frame the camera. `pluginExtension`
+   *  (e.g. ".glb") forces the loader when `url` has no extension, as for blob URLs. */
+  async loadModel(url: string, pluginExtension?: string): Promise<void> {
     this.instancingPass.revert();
     this.disposeSelection();
     this.onTree?.(null);
     this.onSelect?.(null);
     this.current?.dispose();
     this.current = null;
-    const container = await loadModelIntoScene(this.scene, url);
+    const container = await loadModelIntoScene(this.scene, url, { pluginExtension });
     this.current = container;
     frameCameraToMeshes(this.camera, this.scene.meshes);
     if (this.staticFrozen) setMeshesFrozen(this.scene.meshes, true);
+    if (this.wireframe) this.setWireframe(true);
     this.logical = LogicalScene.fromContainer(container);
     this.selection = new SelectionManager(this.scene, this.logical);
     this.selection.onPick = (id) => this.onSelect?.(id);
@@ -91,6 +94,18 @@ export class Viewer {
     }
     // Instancing replaced the mesh set; re-apply the freeze so the new meshes are static too.
     if (this.staticFrozen) setMeshesFrozen(this.scene.meshes, true);
+  }
+
+  /** Re-fit the camera to the current scene's meshes (same framing used after load). */
+  frameCamera(): void {
+    frameCameraToMeshes(this.camera, this.scene.meshes);
+  }
+
+  /** Toggle wireframe rendering across every material currently in the scene.
+   *  Re-applied after each load (which brings its own materials). */
+  setWireframe(on: boolean): void {
+    this.wireframe = on;
+    for (const m of this.scene.materials) m.wireframe = on;
   }
 
   /** Highlight an element by logical id, or clear when null. */

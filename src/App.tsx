@@ -2,8 +2,7 @@ import { useEffect, useRef } from "react";
 import { ViewportCanvas } from "./ui/ViewportCanvas";
 import { ModelPicker } from "./ui/ModelPicker";
 import { PerfHud } from "./ui/PerfHud";
-import { InstancingToggle } from "./ui/InstancingToggle";
-import { FreezeToggle } from "./ui/FreezeToggle";
+import { SceneToolbar } from "./ui/SceneToolbar";
 import { HierarchyPanel } from "./ui/HierarchyPanel";
 import { useViewerStore, type ModelId } from "./state/store";
 import { MODEL_URLS } from "./assets";
@@ -32,27 +31,41 @@ export function App() {
     }
   }
 
-  function handleInstancing(on: boolean) {
+  async function handleUpload(file: File) {
     const viewer = viewerRef.current;
     if (!viewer) return;
-    useViewerStore.getState().setInstancing(on);
-    useViewerStore.getState().selectElement(null);
-    viewer.setInstancing(on);
+    const store = useViewerStore.getState();
+    store.setInstancing(false);
+    store.setInstancingStats(null);
+    store.requestLoadCustom();
+    const url = URL.createObjectURL(file);
+    const ext = file.name.toLowerCase().endsWith(".gltf") ? ".gltf" : ".glb";
+    try {
+      await viewer.loadModel(url, ext);
+      store.loadSucceeded();
+    } catch (e) {
+      store.loadFailed(e instanceof Error ? e.message : String(e));
+    } finally {
+      URL.revokeObjectURL(url);
+    }
   }
 
-  function handleFreeze(on: boolean) {
+  function handleFrame() {
+    viewerRef.current?.frameCamera();
+  }
+
+  function handleWireframe(on: boolean) {
     const viewer = viewerRef.current;
     if (!viewer) return;
-    useViewerStore.getState().setFrozen(on);
-    viewer.setStaticFrozen(on);
+    useViewerStore.getState().setWireframe(on);
+    viewer.setWireframe(on);
   }
 
   return (
     <div style={{ height: "100%", width: "100%", position: "relative" }}>
-      <ModelPicker onPick={handlePick} />
-      <InstancingToggle onToggle={handleInstancing} />
-      <FreezeToggle onToggle={handleFreeze} />
       <HierarchyPanel />
+      <SceneToolbar onUpload={handleUpload} onFrame={handleFrame} onWireframe={handleWireframe} />
+      <ModelPicker onPick={handlePick} />
       <ViewportCanvas
         onReady={(v) => {
           viewerRef.current = v;

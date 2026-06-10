@@ -41,15 +41,19 @@ interface ViewerState {
   instancing: boolean;
   instancingStats: InstancingStats | null;
   frozen: boolean;
+  wireframe: boolean;
   tree: LogicalTree | null;
   selectedId: string | null;
   requestLoad: (id: ModelId) => void;
+  /** Begin loading an uploaded file: no preset modelId is highlighted. */
+  requestLoadCustom: () => void;
   loadSucceeded: () => void;
   loadFailed: (error: string) => void;
   setPerf: (snapshot: PerfSnapshot) => void;
   setInstancing: (on: boolean) => void;
   setInstancingStats: (s: InstancingStats | null) => void;
   setFrozen: (on: boolean) => void;
+  setWireframe: (on: boolean) => void;
   setTree: (tree: LogicalTree | null) => void;
   selectElement: (id: string | null) => void;
   reset: () => void;
@@ -63,16 +67,19 @@ export const useViewerStore = create<ViewerState>((set) => ({
   instancing: false,
   instancingStats: null,
   frozen: false,
+  wireframe: false,
   tree: null,
   selectedId: null,
   requestLoad: (id) => set({ status: "loading", modelId: id, error: null, tree: null, selectedId: null }),
+  requestLoadCustom: () => set({ status: "loading", modelId: null, error: null, tree: null, selectedId: null }),
   loadSucceeded: () => set({ status: "ready" }),
   loadFailed: (error) => set({ status: "error", error }),
   setPerf: (perf) => set({ perf }),
   setInstancing: (instancing) => set({ instancing }),
   setInstancingStats: (instancingStats) => set({ instancingStats }),
   setFrozen: (frozen) => set({ frozen }),
+  setWireframe: (wireframe) => set({ wireframe }),
   setTree: (tree) => set({ tree }),
   selectElement: (selectedId) => set({ selectedId }),
-  reset: () => set({ status: "idle", modelId: null, error: null, perf: null, instancing: false, instancingStats: null, frozen: false, tree: null, selectedId: null }),
+  reset: () => set({ status: "idle", modelId: null, error: null, perf: null, instancing: false, instancingStats: null, frozen: false, wireframe: false, tree: null, selectedId: null }),
 }));

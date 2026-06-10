@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { useViewerStore, type LogicalTree } from "../state/store";
+import { useViewerStore, type LogicalTree, type ElementNode } from "../state/store";
+import { theme, surface } from "./theme";
 
 interface FlatRow {
   id: string;
@@ -20,18 +21,36 @@ function flatten(tree: LogicalTree, expanded: Set<string>): FlatRow[] {
 }
 
 const panel: CSSProperties = {
+  ...surface,
   position: "absolute",
-  top: 92,
+  top: 12,
   left: 12,
+  bottom: 12,
   zIndex: 10,
   width: 280,
-  maxHeight: "70vh",
+  display: "flex",
+  flexDirection: "column",
+  font: theme.fontMono,
+  overflow: "hidden",
+};
+
+const header: CSSProperties = {
+  display: "flex",
+  alignItems: "center",
+  gap: 8,
+  padding: "10px 12px",
+  font: theme.font,
+  fontWeight: 600,
+  color: theme.text,
+  cursor: "pointer",
+  userSelect: "none",
+  borderBottom: theme.panelBorder,
+};
+
+const list: CSSProperties = {
   overflowY: "auto",
-  background: "rgba(0,0,0,0.6)",
-  color: "#ddd",
-  borderRadius: 6,
-  font: "12px/1.5 ui-monospace, monospace",
-  padding: 8,
+  padding: "6px 4px",
+  flex: 1,
 };
 
 export function HierarchyPanel() {
@@ -74,48 +93,95 @@ export function HierarchyPanel() {
   const rows = open ? flatten(tree, expanded) : [];
 
   return (
-    <div style={panel}>
-      <button onClick={() => setOpen((o) => !o)} style={{ marginBottom: open ? 8 : 0 }}>
-        {open ? "≡ Hierarchy ▾" : "≡ Hierarchy ▸"}
-      </button>
-      {rows.map(({ id, depth }) => {
-        const node = tree.nodes[id];
-        const hasChildren = node.childIds.length > 0;
-        const isSel = id === selectedId;
-        return (
-          <div
-            key={id}
-            ref={(el) => {
-              if (el) rowRefs.current.set(id, el);
-              else rowRefs.current.delete(id);
-            }}
-            onClick={() => node.selectable && selectElement(id)}
-            style={{
-              paddingLeft: 4 + depth * 14,
-              cursor: node.selectable ? "pointer" : "default",
-              background: isSel ? "#ffb00033" : undefined,
-              color: node.selectable ? "#ddd" : "#9aa",
-              whiteSpace: "nowrap",
-            }}
-          >
-            <span
-              onClick={(e) => {
-                if (hasChildren) {
-                  e.stopPropagation();
-                  toggle(id);
-                }
+    <div style={open ? panel : { ...panel, bottom: undefined }}>
+      <div style={header} onClick={() => setOpen((o) => !o)}>
+        <span style={{ color: theme.textDim }}>{open ? "▾" : "▸"}</span>
+        Hierarchy
+      </div>
+      {open && (
+        <div style={list}>
+          {rows.map(({ id, depth }) => (
+            <Row
+              key={id}
+              node={tree.nodes[id]}
+              depth={depth}
+              selected={id === selectedId}
+              expanded={expanded.has(id)}
+              onSelect={() => tree.nodes[id].selectable && selectElement(id)}
+              onToggle={() => toggle(id)}
+              registerRef={(el) => {
+                if (el) rowRefs.current.set(id, el);
+                else rowRefs.current.delete(id);
               }}
-              style={{ display: "inline-block", width: 12, cursor: hasChildren ? "pointer" : "default" }}
-            >
-              {hasChildren ? (expanded.has(id) ? "▾" : "▸") : ""}
-            </span>
-            {node.name}
-            {node.ifcType && (
-              <span style={{ color: "#6cf", marginLeft: 6 }}>{node.ifcType.replace(/^Ifc/, "")}</span>
-            )}
-          </div>
-        );
-      })}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Row({
+  node,
+  depth,
+  selected,
+  expanded,
+  onSelect,
+  onToggle,
+  registerRef,
+}: {
+  node: ElementNode;
+  depth: number;
+  selected: boolean;
+  expanded: boolean;
+  onSelect: () => void;
+  onToggle: () => void;
+  registerRef: (el: HTMLDivElement | null) => void;
+}) {
+  const [hover, setHover] = useState(false);
+  const hasChildren = node.childIds.length > 0;
+  return (
+    <div
+      ref={registerRef}
+      onClick={onSelect}
+      onMouseEnter={() => setHover(true)}
+      onMouseLeave={() => setHover(false)}
+      style={{
+        display: "flex",
+        alignItems: "center",
+        paddingLeft: 6 + depth * 14,
+        paddingRight: 6,
+        height: 22,
+        borderRadius: 5,
+        cursor: node.selectable ? "pointer" : "default",
+        background: selected ? theme.accentSoft : hover ? theme.buttonHover : undefined,
+        color: selected ? theme.accent : node.selectable ? theme.text : theme.textFaint,
+        whiteSpace: "nowrap",
+      }}
+    >
+      <span
+        onClick={(e) => {
+          if (hasChildren) {
+            e.stopPropagation();
+            onToggle();
+          }
+        }}
+        style={{
+          display: "inline-block",
+          width: 14,
+          flexShrink: 0,
+          color: theme.textDim,
+          cursor: hasChildren ? "pointer" : "default",
+        }}
+      >
+        {hasChildren ? (expanded ? "▾" : "▸") : ""}
+      </span>
+      <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{node.name}</span>
+      {node.ifcType && (
+        <span style={{ color: "#6cf", marginLeft: 6, flexShrink: 0 }}>
+          {node.ifcType.replace(/^Ifc/, "")}
+        </span>
+      )}
     </div>
   );
 }

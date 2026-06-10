@@ -1,0 +1,148 @@
+import { useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useViewerStore } from "../state/store";
+import { theme, surface } from "./theme";
+
+/**
+ * CAD-style vertical icon toolbar pinned to the upper-right of the viewport.
+ * Toggle buttons (wireframe) light up orange when active; action buttons
+ * (upload, frame) flash on click. The environment button is a placeholder
+ * until EnvironmentController is wired into the Viewer.
+ */
+export function SceneToolbar({
+  onUpload,
+  onFrame,
+  onWireframe,
+}: {
+  onUpload: (file: File) => void;
+  onFrame: () => void;
+  onWireframe: (on: boolean) => void;
+}) {
+  const wireframe = useViewerStore((s) => s.wireframe);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  return (
+    <div style={wrap}>
+      <input
+        ref={fileRef}
+        type="file"
+        accept=".glb,.gltf"
+        style={{ display: "none" }}
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) onUpload(f);
+          e.target.value = ""; // allow re-selecting the same file
+        }}
+      />
+      <ToolButton label="Upload model (.glb / .gltf)" onClick={() => fileRef.current?.click()}>
+        {icons.upload}
+      </ToolButton>
+      <ToolButton label="Environment map — coming soon" disabled>
+        {icons.environment}
+      </ToolButton>
+      <ToolButton label="Frame camera to model" onClick={onFrame}>
+        {icons.frame}
+      </ToolButton>
+      <ToolButton
+        label="Wireframe"
+        active={wireframe}
+        onClick={() => onWireframe(!wireframe)}
+      >
+        {icons.wireframe}
+      </ToolButton>
+    </div>
+  );
+}
+
+function ToolButton({
+  children,
+  label,
+  active = false,
+  disabled = false,
+  onClick,
+}: {
+  children: ReactNode;
+  label: string;
+  active?: boolean;
+  disabled?: boolean;
+  onClick?: () => void;
+}) {
+  const [hover, setHover] = useState(false);
+  const style: CSSProperties = {
+    width: 40,
+    height: 40,
+    display: "grid",
+    placeItems: "center",
+    borderRadius: theme.radius,
+    border: active ? `1px solid ${theme.accentBorder}` : "1px solid transparent",
+    background: active ? theme.accentSoft : hover && !disabled ? theme.buttonHover : "transparent",
+    color: disabled ? theme.textFaint : active ? theme.accent : hover ? theme.text : theme.textDim,
+    cursor: disabled ? "not-allowed" : "pointer",
+    opacity: disabled ? 0.5 : 1,
+    transition: "background 120ms, color 120ms, border-color 120ms",
+    padding: 0,
+  };
+  return (
+    <button
+      title={label}
+      aria-label={label}
+      disabled={disabled}
+      onClick={onClick}
+      onMouseEnter={() => setHover(true)}
+      onMouseLeave={() => setHover(false)}
+      style={style}
+    >
+      {children}
+    </button>
+  );
+}
+
+const wrap: CSSProperties = {
+  ...surface,
+  position: "absolute",
+  top: 12,
+  right: 12,
+  zIndex: 10,
+  display: "flex",
+  flexDirection: "column",
+  gap: 4,
+  padding: 4,
+};
+
+// 20px stroke icons inheriting `currentColor` from the button.
+const svg = (children: ReactNode) => (
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+    {children}
+  </svg>
+);
+
+const icons = {
+  upload: svg(
+    <>
+      <path d="M12 16V4" />
+      <path d="M7 9l5-5 5 5" />
+      <path d="M4 17v2a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-2" />
+    </>
+  ),
+  environment: svg(
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M3 12h18" />
+      <path d="M12 3a14 14 0 0 1 0 18 14 14 0 0 1 0-18z" />
+    </>
+  ),
+  frame: svg(
+    <>
+      <path d="M4 9V5a1 1 0 0 1 1-1h4" />
+      <path d="M20 9V5a1 1 0 0 0-1-1h-4" />
+      <path d="M4 15v4a1 1 0 0 0 1 1h4" />
+      <path d="M20 15v4a1 1 0 0 1-1 1h-4" />
+    </>
+  ),
+  wireframe: svg(
+    <>
+      <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z" />
+      <path d="M12 3v18" />
+      <path d="M4 7.5l8 4.5 8-4.5" />
+    </>
+  ),
+} as const;
