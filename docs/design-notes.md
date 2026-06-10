@@ -16,26 +16,34 @@ applies optimizations based on what it actually finds.
      pre-process / toggle, not a hard requirement of the loader.
 
 2. **Converted IFC building** — many discrete elements (draw-call bound).
-   - Story: **automatic instancing** of repeated geometry.
-   - The instancer must be **generic**: it analyzes an arbitrary glTF, detects
-     repeated geometry ("common modules" — e.g. window frames, door leaves,
-     balusters, fixtures), and collapses duplicates into instances.
+   - Story: **draw-call reduction** — honor the instancing the glTF already
+     declares, and **merge everything else**.
+   - **Honor declared instancing:** `KHR_mesh_gpu_instancing` and shared-mesh/node
+     reuse are expanded by Babylon's loader at load; our IFC converter already
+     dedupes identical local geometry to one reused glTF mesh, so the signal is in
+     the file. We keep those instances.
+   - **Merge the rest:** everything not declared as an instance is collapsed by
+     **material** into a static batch and a dynamic batch (`MergeMeshes`). No
+     geometry-duplicate detection, no hashing — group by material and merge.
    - Also the natural home for **frustum + occlusion culling** and the
      **selection / properties** bonuses (IFC carries rich per-element metadata).
 
 ## Key idea to remember (user-emphasized)
 
-> Find **common modules** in a building model (e.g. window frames) and instance
-> them. The instancer attempts to optimize **regardless of the source** — it's a
-> generic pass over any glTF, not tuned to one file.
+> **Honor instancing expressed in the glTF; merge everything else.** Don't try to
+> detect duplicate geometry and synthesise instances generically — if the file
+> calls for instancing it instances, otherwise the win is merging by material.
 
 ## Known tension to resolve in design
 
 Per-element **selection + metadata panel** want every element to keep its own
-identity; **instancing / batching** want to dissolve identity for performance.
-Resolving this cleanly (e.g. thin instances with per-instance picking, keeping a
-logical node graph while batching draw submission) is the central engineering
-story. (TBD in design.)
+identity; **merging** dissolves identity for performance (a merged batch is one
+mesh, no per-element nodes). Declared instances keep identity for free
+(`InstancedMesh` nodes stay clickable). The merge case is the one that costs it:
+keep a **logical node graph** as the source of truth, map a face-pick in a merged
+batch back to its element via sub-mesh ranges, and **break out** an element to its
+own mesh on edit (re-absorbable on revert). Merge is therefore a toggle, not
+always-on.
 
 ## Decisions locked
 
@@ -43,84 +51,87 @@ story. (TBD in design.)
   DOM panels. They communicate through a thin store; the perf HUD subscribes on a
   throttle (~3 Hz), never re-rendering React per frame.
 - **Architecture spine:** decouple a **logical scene** (flat element registry:
-  `id → { metadata, parent, geometry signature, transform, render handle }` +
-  hierarchy tree; the single source of truth for the React panels) from the
-  **render scene** (how each element is actually drawn). An optimization pass groups
-  elements by geometry signature and chooses a representation; the logical id always
-  maps back to a concrete (mesh, instanceIndex) handle so picking + gizmos work.
-- **Instancing primitive:** **Adaptive** — default to Babylon `InstancedMesh`
+  `id → { metadata, parent, material, transform, render handle }` + hierarchy tree;
+  the single source of truth for the React panels) from the **render scene** (how each
+  element is actually drawn). An optimization pass groups elements by **material** and
+  chooses a representation (kept-as-declared-instance, or merged batch); the logical id
+  always maps back to a concrete handle — `(mesh)`, `(sourceMesh, instanceIndex)`, or
+  `(mergedMesh, subMeshRange)` — so picking + gizmos work.
+- **Instancing = honor what the glTF declares only.** Keep the `InstancedMesh`
+  copies Babylon's loader builds from `KHR_mesh_gpu_instancing` / shared-mesh reuse
   (clickable scene nodes; gizmo, metadata, per-instance frustum culling all work;
-  still one hardware-instanced draw call per group). Escalate a group to **thin
-  instances** (≈ three.js `InstancedMesh`: one matrix buffer, no per-instance nodes)
-  past a count threshold where per-object overhead bites, accepting the manual
-  picking path there.
-- **Instancing detection:** honor `KHR_mesh_gpu_instancing` / glTF mesh-reuse when
-  the exporter already deduped; otherwise hash geometry (vertex data + material) to
-  discover duplicate modules. Works on any glTF.
+  one hardware-instanced draw call per group). **No generic duplicate-hashing** —
+  it rarely finds instanceable duplicates the exporter didn't already dedupe, and
+  the merge pass covers the remainder more simply. (≈ three.js: we don't build an
+  `InstancedMesh` the source file didn't ask for.)
+- **Merge pass for everything else.** Partition the un-declared meshes by
+  **material**, split each into a **static** and a **dynamic** batch, and merge with
+  `Mesh.MergeMeshes`. Grouping key is the material (+ static/dynamic), *not* a
+  geometry signature — merge concatenates whatever shares a material into one vertex
+  buffer / one draw call. Reversible: keep originals disabled, dispose the merged
+  mesh on toggle off.
 
-## Material editing × instancing (resolved)
+## Material editing × batching (resolved)
 
-Edits stay in the instanced batch wherever possible — no permanent break-out:
-- **color + opacity** → built-in per-instance buffer (`registerInstancedBuffer("color",4)`
-  for InstancedMesh; `thinInstanceSetBuffer("color",…)` for thin). No shader work.
+For a **declared instance**, edits stay in the batch wherever possible — no permanent
+break-out:
+- **color + opacity** → built-in per-instance buffer (`registerInstancedBuffer("color",4)`).
+  No shader work.
 - **metallic + roughness** → per-instance attribute → PBR shader via a **material plugin**
   (`MaterialPluginBase`), applied as glTF-style *factors* (factor × texture), so it
   composes with any metallic/roughness map.
-- **break-out (fallback only)** → for edits that can't be a per-instance scalar (different
-  texture, different shading model): split that element into its own mesh+material (one
-  extra draw call). **Re-absorbable**: revert to an instanceable state → fold back into
-  the group, dispose the standalone.
+- **break-out (fallback)** → edits that can't be a per-instance scalar (different texture,
+  different shading model), **or any edit to a merged element**: split that element into its
+  own mesh+material (one extra draw call). **Re-absorbable**: revert → fold back into the
+  instance group or merged batch, dispose the standalone.
 
 Floor = color/opacity (built-in); target = metallic/roughness plugin; break-out covers the
 rest. Caveat: per-instance opacity renders, but transparent instances aren't depth-sorted
 against each other within a batch.
 
-## Texture-aware instancing (resolved)
+## Merge & material grouping (resolved)
 
-Instanceability = **geometry signature + draw-state (shader + bound textures)**:
-- Scalar PBR (color/opacity/metallic/roughness) is **factored out** and varied
-  per-instance → color-only variants merge into ONE group (typical IFC = flat
-  color-by-material) → maximal draw-call collapse.
-- Same geometry, different textures → separate groups by default (one draw binds one
-  texture set).
-- **Stretch:** pack differing textures into a `Texture2DArray`/atlas + per-instance
-  layer-index attribute to instance across texture variation = the assignment's "texture
-  atlas → fewer draw calls" item.
-- Hero asset with no repeats → instancer correctly no-ops; compression carries it.
+The merge pass groups by **material**, not geometry:
+- Partition un-declared meshes by shared material; one merged mesh binds one material (or use
+  a multi-material merge). Split each partition into **static** and **dynamic** batches —
+  anything the user may transform or that animates stays out of the static merge.
+- No geometry signature, no hashing: whatever shares a material is concatenated into one
+  vertex buffer / one draw call. Typical IFC is flat color-by-material, so the collapse is
+  large.
+- **Trade-off:** a static merge dissolves per-element frustum culling and removes those
+  elements as individual occlusion occludees — surface this in the writeup.
+- Hero asset (one big textured mesh, no declared instances) → merge has little to do;
+  compression carries it.
+- **Stretch:** pack differing textures into a `Texture2DArray`/atlas to merge across texture
+  variation = the assignment's "texture atlas → fewer draw calls" item.
 
-## Build order (value-first, revised)
+## Build order (value-first, revised — main-thread only)
 
 | Phase | Lands |
 |---|---|
 | 0 | Foundation: Vite/React/TS, canvas, ArcRotate, glb load (both assets), Zustand store, clean dispose/reload |
 | 1 | Measurement spine: PerfMonitor + HUD + toggle / A-B capture |
-| 2 | **Worker harness + transferables** (elevated): geometry buffers main↔worker zero-copy, measured round-trip |
-| 3 | LogicalScene + Hierarchy + Properties (read) + Selection + highlight |
-| 4 | **Editing** (moved up): gizmo transform + material edit — writes *logical* material state; per-mesh for now |
-| 5 | Adaptive instancer (geometry-signature **hashing in the worker**) + per-instance material attrs |
-| 6 | Texture compression (gltf-transform + KTX2 + A/B) |
-| 7 | Culling: frustum metrics + occlusion (measured, honest) |
-| 8 | Worker-side parse (stretch): parse glb in worker, transfer decoded geometry + `ImageBitmap` → main-thread GPU upload |
-| 9 | Tail: export GLB, LOD, progressive load, texture-array/atlas instancing, merge |
+| 2 | LogicalScene + Hierarchy + Properties (read) + Selection + highlight |
+| 3 | **Editing:** gizmo transform + material edit — writes *logical* material state; per-mesh for now |
+| 4 | Draw-call reduction: honor glTF-declared instancing + **merge-by-material** pass (static/dynamic) + per-instance material attrs |
+| 5 | Texture compression (gltf-transform + KTX2 + A/B) |
+| 6 | Culling: frustum metrics + occlusion (measured, honest) |
+| 7 | Tail: export GLB, LOD, progressive load, texture-array/atlas instancing |
 
-Editing precedes the instancer deliberately: editing mutates the **logical** material
-state; the instancer is one renderer of that state (scalar factors → per-instance attrs;
-texture changes → separate group / break-out).
+Editing precedes the merge pass deliberately: editing mutates the **logical** material
+state; the merge pass is one renderer of that state (scalar factors → per-instance attrs on
+declared instances; any edit to a merged element → break-out).
 
-## Web Workers & transferables (strategy)
+## Web Workers — rejected (main-thread only)
 
-- **Free already:** Babylon runs KTX2 transcode + Draco/meshopt decode in worker pools.
-  Ours is additive.
-- **Our uses:** (1) harness — transferable geometry buffers main↔worker; (2) job #1 —
-  geometry-signature hashing + grouping off-thread; (3) stretch — worker-side glb parse
-  (loaders.gl / gltf-transform) transferring decoded geometry + `ImageBitmap` to main for
-  GPU upload. Babylon GPU objects need the GL context → main thread (no full
-  OffscreenCanvas; it fights the editing/picking UX).
-- **Transferable gotchas:** `postMessage(buf,[buf])` **detaches** the sender's ArrayBuffer.
-  Read-only hashing → copy-then-transfer, transfer-and-return, or `SharedArrayBuffer`.
-  SAB = zero-copy but needs **COOP/COEP** isolation headers (Vite `server.headers` in dev;
-  note for prod). `ImageBitmap` is transferable → image decode can offload too.
-- **Default:** transfer-and-return / copy; SAB opt-in.
+- **Not done, by decision.** The only off-thread candidate was geometry-signature hashing,
+  and the merge-by-material strategy removes the need for it entirely (group by material,
+  no geometry hash). A benchmark had shown hashing as a net loss anyway: ~2 ms FNV-1a compute
+  vs ~80 ms postMessage round-trip on a heavy model.
+- **Free already:** Babylon runs KTX2 transcode + Draco/meshopt decode in its own worker
+  pools — that is the only off-thread work we benefit from, and it's automatic.
+- Full **OffscreenCanvas** (Babylon entirely in a worker) stays a non-goal — it fights the
+  editing/picking UX. No COOP/COEP headers, no `SharedArrayBuffer`, no `WorkerBridge`.
 
 ## Demo asset suite (deliverable — Git LFS)
 
@@ -133,7 +144,8 @@ texture changes → separate group / break-out).
 
 ## Still open
 
-- How far to pull worker-side parse forward (harness-first vs. parse-early) — see question
-- Asset sourcing path (web tools denied for subagent) + whether to `pip install ifcopenshell`
-- Export-to-GLB depth (transforms + material factors round-trip; atlas/instanced limits documented)
+- Static/dynamic split for the merge pass: inferred (animation targets, gizmo-touched) or
+  user-driven? And face-pick → logical-element resolution across a merged batch.
+- Export-to-GLB depth (transforms + material factors round-trip; export pre-merge from the
+  logical scene vs. round-tripping a merged mesh; atlas limits documented)
 - Exact PBR plugin injection-point names — verify at implementation
