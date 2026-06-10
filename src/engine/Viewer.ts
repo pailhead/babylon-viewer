@@ -5,6 +5,7 @@ import { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Color4 } from "@babylonjs/core/Maths/math.color";
 import type { AssetContainer } from "@babylonjs/core/assetContainer";
+import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 import { frameCameraToMeshes } from "./camera";
 import { loadModelIntoScene } from "./GltfLoader";
@@ -13,6 +14,7 @@ import type { PerfSnapshot } from "../state/store";
 import { instanceableMeshes } from "./optimize/signature";
 import { hashGeometry } from "./optimize/geometryHash";
 import { InstancingPass } from "./optimize/InstancingPass";
+import { setMeshesFrozen } from "./optimize/staticFreeze";
 import type { InstancingStats } from "../state/store";
 
 export class Viewer {
@@ -23,6 +25,7 @@ export class Viewer {
   private readonly onResize = () => this.engine.resize();
   private readonly perf: PerfMonitor;
   private readonly instancingPass = new InstancingPass();
+  private staticFrozen = false;
   private lastPerfMs = 0;
   /** Set by the app to receive throttled perf snapshots (~3 Hz). */
   onPerfSample?: (snapshot: PerfSnapshot) => void;
@@ -56,6 +59,7 @@ export class Viewer {
     const container = await loadModelIntoScene(this.scene, url);
     this.current = container;
     frameCameraToMeshes(this.camera, this.scene.meshes);
+    if (this.staticFrozen) setMeshesFrozen(this.scene.meshes, true);
   }
 
   /** Toggle geometry instancing. Hashes mesh geometry on the main thread, then collapses groups. */
@@ -69,6 +73,29 @@ export class Viewer {
       this.instancingPass.revert();
       this.onInstancingStats?.(null);
     }
+    // Instancing replaced the mesh set; re-apply the freeze so the new meshes are static too.
+    if (this.staticFrozen) setMeshesFrozen(this.scene.meshes, true);
+  }
+
+  /**
+   * Static-scene mode: freeze every mesh's world matrix (Babylon's matrixAutoUpdate=false) so
+   * `scene.render()` stops re-syncing transforms each frame. Re-applied after load/instancing,
+   * which replace the mesh set. Leaves frustum culling alone — see `optimize/staticFreeze`.
+   */
+  setStaticFrozen(frozen: boolean): void {
+    this.staticFrozen = frozen;
+    setMeshesFrozen(this.scene.meshes, frozen);
+  }
+
+  /** Gizmo seam: thaw one mesh so it tracks live edits while the rest of the scene stays frozen.
+   *  Call on gizmo attach / drag-start — frozen meshes ignore the in-place edits gizmos make. */
+  holdForEdit(mesh: AbstractMesh): void {
+    mesh.unfreezeWorldMatrix();
+  }
+
+  /** Re-freeze a mesh after editing, if the scene is in static mode. Call on gizmo drag-end. */
+  releaseAfterEdit(mesh: AbstractMesh): void {
+    if (this.staticFrozen) mesh.freezeWorldMatrix();
   }
 
   dispose(): void {

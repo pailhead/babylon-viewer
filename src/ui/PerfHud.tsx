@@ -17,6 +17,8 @@ export function PerfHud() {
     >
       <div style={row}><span>FPS</span><b>{perf.fps}</b></div>
       <div style={row}><span>CPU</span><b>{perf.cpuMs} ms</b></div>
+      <div style={row}><span>· eval</span><b>{perf.evalMs} ms</b></div>
+      <div style={row}><span>· render</span><b>{perf.renderMs} ms</b></div>
       <div style={row}><span>Draw calls</span><b>{perf.drawCalls}</b></div>
       <div style={row}><span>Meshes</span><b>{perf.activeMeshes}/{perf.totalMeshes}</b></div>
     </div>

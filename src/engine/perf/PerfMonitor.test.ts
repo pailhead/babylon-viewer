@@ -19,7 +19,7 @@ describe("PerfMonitor", () => {
     const s = monitor.sample();
 
     expect(s.totalMeshes).toBe(2);
-    for (const k of ["fps", "cpuMs", "drawCalls", "activeMeshes", "totalMeshes"] as const) {
+    for (const k of ["fps", "cpuMs", "evalMs", "renderMs", "drawCalls", "activeMeshes", "totalMeshes"] as const) {
       expect(typeof s[k]).toBe("number");
       expect(Number.isFinite(s[k])).toBe(true);
     }

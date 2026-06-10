@@ -10,12 +10,16 @@ export class PerfMonitor {
   constructor(private readonly scene: Scene, private readonly engine: Engine) {
     this.sceneInstr = new SceneInstrumentation(scene);
     this.sceneInstr.captureFrameTime = true;
+    this.sceneInstr.captureActiveMeshesEvaluationTime = true; // frustum cull + world-matrix sync
+    this.sceneInstr.captureRenderTime = true; // draw-call submission
   }
 
   sample(): PerfSnapshot {
     return {
       fps: Math.round(this.engine.getFps()),
       cpuMs: round2(this.sceneInstr.frameTimeCounter.lastSecAverage),
+      evalMs: round2(this.sceneInstr.activeMeshesEvaluationTimeCounter.lastSecAverage),
+      renderMs: round2(this.sceneInstr.renderTimeCounter.lastSecAverage),
       drawCalls: this.sceneInstr.drawCallsCounter.current,
       activeMeshes: this.scene.getActiveMeshes().length,
       totalMeshes: this.scene.meshes.length,

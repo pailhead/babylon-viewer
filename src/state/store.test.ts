@@ -30,7 +30,7 @@ describe("viewer store — perf slice", () => {
   it("starts with no perf snapshot and accepts one", () => {
     expect(useViewerStore.getState().perf).toBeNull();
     useViewerStore.getState().setPerf({
-      fps: 60, cpuMs: 5, drawCalls: 12, activeMeshes: 10, totalMeshes: 20,
+      fps: 60, cpuMs: 5, evalMs: 2, renderMs: 3, drawCalls: 12, activeMeshes: 10, totalMeshes: 20,
     });
     expect(useViewerStore.getState().perf?.fps).toBe(60);
     expect(useViewerStore.getState().perf?.drawCalls).toBe(12);
