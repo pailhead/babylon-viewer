@@ -108,4 +108,60 @@ describe("viewer store — environment slice", () => {
     useViewerStore.getState().reset();
     expect(useViewerStore.getState().envMapId).toBe(DEFAULT_ENV_MAP_ID);
   });
+
+  it("tracks when an environment map swap is loading", () => {
+    expect(useViewerStore.getState().envMapLoading).toBe(false);
+
+    useViewerStore.getState().setEnvMapLoading(true);
+    expect(useViewerStore.getState().envMapLoading).toBe(true);
+
+    useViewerStore.getState().reset();
+    expect(useViewerStore.getState().envMapLoading).toBe(false);
+  });
+});
+
+describe("viewer store — multi-select slice", () => {
+  beforeEach(() => useViewerStore.getState().reset());
+
+  it("selectElement replaces the selection", () => {
+    useViewerStore.getState().selectElement("a");
+    expect(useViewerStore.getState().selectedIds).toEqual(["a"]);
+    expect(useViewerStore.getState().selectedId).toBe("a");
+
+    useViewerStore.getState().selectElement("b");
+    expect(useViewerStore.getState().selectedIds).toEqual(["b"]);
+    expect(useViewerStore.getState().selectedId).toBe("b");
+
+    useViewerStore.getState().selectElement(null);
+    expect(useViewerStore.getState().selectedIds).toEqual([]);
+    expect(useViewerStore.getState().selectedId).toBeNull();
+  });
+
+  it("toggleSelection adds then removes, and keeps selectedId in sync", () => {
+    useViewerStore.getState().selectElement("a");
+    useViewerStore.getState().toggleSelection("b");
+    expect(useViewerStore.getState().selectedIds).toEqual(["a", "b"]);
+    expect(useViewerStore.getState().selectedId).toBe("a");
+
+    useViewerStore.getState().toggleSelection("a");
+    expect(useViewerStore.getState().selectedIds).toEqual(["b"]);
+    expect(useViewerStore.getState().selectedId).toBe("b");
+
+    useViewerStore.getState().toggleSelection("b");
+    expect(useViewerStore.getState().selectedIds).toEqual([]);
+    expect(useViewerStore.getState().selectedId).toBeNull();
+  });
+
+  it("clearSelection empties both, and reset clears them", () => {
+    useViewerStore.getState().selectElement("a");
+    useViewerStore.getState().toggleSelection("b");
+    useViewerStore.getState().clearSelection();
+    expect(useViewerStore.getState().selectedIds).toEqual([]);
+    expect(useViewerStore.getState().selectedId).toBeNull();
+
+    useViewerStore.getState().toggleSelection("c");
+    useViewerStore.getState().reset();
+    expect(useViewerStore.getState().selectedIds).toEqual([]);
+    expect(useViewerStore.getState().selectedId).toBeNull();
+  });
 });

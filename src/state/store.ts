@@ -47,8 +47,11 @@ interface ViewerState {
   environmentVisible: boolean;
   environmentBlur: number;
   envMapId: EnvMapId;
+  envMapLoading: boolean;
   tree: LogicalTree | null;
   selectedId: string | null;
+  /** Full multi-selection. `selectedId` is kept = `selectedIds[0] ?? null` for back-compat. */
+  selectedIds: string[];
   requestLoad: (id: ModelId) => void;
   /** Begin loading an uploaded file: no preset modelId is highlighted. */
   requestLoadCustom: () => void;
@@ -62,8 +65,12 @@ interface ViewerState {
   setEnvironmentVisible: (on: boolean) => void;
   setEnvironmentBlur: (amount: number) => void;
   setEnvMap: (id: EnvMapId) => void;
+  setEnvMapLoading: (loading: boolean) => void;
   setTree: (tree: LogicalTree | null) => void;
   selectElement: (id: string | null) => void;
+  /** Add `id` if absent, remove it if present (shift-click path). */
+  toggleSelection: (id: string) => void;
+  clearSelection: () => void;
   reset: () => void;
 }
 
@@ -79,10 +86,12 @@ export const useViewerStore = create<ViewerState>((set) => ({
   environmentVisible: true,
   environmentBlur: DEFAULT_ENVIRONMENT_BLUR,
   envMapId: DEFAULT_ENV_MAP_ID,
+  envMapLoading: false,
   tree: null,
   selectedId: null,
-  requestLoad: (id) => set({ status: "loading", modelId: id, error: null, tree: null, selectedId: null }),
-  requestLoadCustom: () => set({ status: "loading", modelId: null, error: null, tree: null, selectedId: null }),
+  selectedIds: [],
+  requestLoad: (id) => set({ status: "loading", modelId: id, error: null, tree: null, selectedId: null, selectedIds: [] }),
+  requestLoadCustom: () => set({ status: "loading", modelId: null, error: null, tree: null, selectedId: null, selectedIds: [] }),
   loadSucceeded: () => set({ status: "ready" }),
   loadFailed: (error) => set({ status: "error", error }),
   setPerf: (perf) => set({ perf }),
@@ -93,7 +102,16 @@ export const useViewerStore = create<ViewerState>((set) => ({
   setEnvironmentVisible: (environmentVisible) => set({ environmentVisible }),
   setEnvironmentBlur: (environmentBlur) => set({ environmentBlur }),
   setEnvMap: (envMapId) => set({ envMapId }),
+  setEnvMapLoading: (envMapLoading) => set({ envMapLoading }),
   setTree: (tree) => set({ tree }),
-  selectElement: (selectedId) => set({ selectedId }),
-  reset: () => set({ status: "idle", modelId: null, error: null, perf: null, instancing: false, instancingStats: null, frozen: false, wireframe: false, environmentVisible: true, environmentBlur: DEFAULT_ENVIRONMENT_BLUR, envMapId: DEFAULT_ENV_MAP_ID, tree: null, selectedId: null }),
+  selectElement: (id) => set({ selectedIds: id ? [id] : [], selectedId: id }),
+  toggleSelection: (id) =>
+    set((s) => {
+      const selectedIds = s.selectedIds.includes(id)
+        ? s.selectedIds.filter((x) => x !== id)
+        : [...s.selectedIds, id];
+      return { selectedIds, selectedId: selectedIds[0] ?? null };
+    }),
+  clearSelection: () => set({ selectedIds: [], selectedId: null }),
+  reset: () => set({ status: "idle", modelId: null, error: null, perf: null, instancing: false, instancingStats: null, frozen: false, wireframe: false, environmentVisible: true, environmentBlur: DEFAULT_ENVIRONMENT_BLUR, envMapId: DEFAULT_ENV_MAP_ID, envMapLoading: false, tree: null, selectedId: null, selectedIds: [] }),
 }));
