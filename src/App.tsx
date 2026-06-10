@@ -3,6 +3,7 @@ import { ViewportCanvas } from "./ui/ViewportCanvas";
 import { ModelPicker } from "./ui/ModelPicker";
 import { PerfHud } from "./ui/PerfHud";
 import { WorkerPanel } from "./ui/WorkerPanel";
+import { InstancingToggle } from "./ui/InstancingToggle";
 import { useViewerStore, type ModelId } from "./state/store";
 import { MODEL_URLS } from "./assets";
 import type { Viewer } from "./engine/Viewer";
@@ -14,6 +15,8 @@ export function App() {
     const viewer = viewerRef.current;
     if (!viewer) return;
     const store = useViewerStore.getState();
+    store.setInstancing(false);
+    store.setInstancingStats(null);
     store.requestLoad(id);
     try {
       await viewer.loadModel(MODEL_URLS[id]);
@@ -23,14 +26,23 @@ export function App() {
     }
   }
 
+  async function handleInstancing(on: boolean) {
+    const viewer = viewerRef.current;
+    if (!viewer) return;
+    useViewerStore.getState().setInstancing(on);
+    await viewer.setInstancing(on);
+  }
+
   return (
     <div style={{ height: "100%", width: "100%", position: "relative" }}>
       <ModelPicker onPick={handlePick} />
+      <InstancingToggle onToggle={handleInstancing} />
       <ViewportCanvas
         onReady={(v) => {
           viewerRef.current = v;
           v.onPerfSample = (s) => useViewerStore.getState().setPerf(s);
           v.onHashBench = (b) => useViewerStore.getState().setHashBench(b);
+          v.onInstancingStats = (s) => useViewerStore.getState().setInstancingStats(s);
         }}
       />
       <PerfHud />
