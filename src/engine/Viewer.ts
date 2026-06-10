@@ -18,6 +18,8 @@ import { setMeshesFrozen } from "./optimize/staticFreeze";
 import type { InstancingStats } from "../state/store";
 import { LogicalScene } from "./LogicalScene";
 import { SelectionManager } from "./SelectionManager";
+import { EnvironmentController } from "./Environment";
+import { ENVIRONMENT_URL } from "../assets";
 import type { LogicalTree } from "../state/store";
 
 export class Viewer {
@@ -36,6 +38,7 @@ export class Viewer {
   onInstancingStats?: (s: InstancingStats | null) => void;
   private logical: LogicalScene | null = null;
   private selection: SelectionManager | null = null;
+  private readonly environment: EnvironmentController;
   /** Set by the app to receive the logical tree after each load (or null on reset). */
   onTree?: (tree: LogicalTree | null) => void;
   /** Set by the app to receive the id of a viewport pick (or null to clear). */
@@ -52,6 +55,12 @@ export class Viewer {
     this.engine.runRenderLoop(() => this.scene.render());
     window.addEventListener("resize", this.onResize);
     this.perf = new PerfMonitor(this.scene, this.engine);
+    // Skybox + IBL, loaded once and shared across model loads (visible by default).
+    // Fire-and-forget: the backdrop appears when the CDN fetch resolves.
+    this.environment = new EnvironmentController(this.scene);
+    this.environment.setEnvironment(ENVIRONMENT_URL).catch((e) => {
+      console.error("Failed to load environment:", e);
+    });
     this.scene.onAfterRenderObservable.add(() => {
       const now = performance.now();
       if (now - this.lastPerfMs >= 300) {
@@ -72,8 +81,8 @@ export class Viewer {
     this.current = null;
     const container = await loadModelIntoScene(this.scene, url, { pluginExtension });
     this.current = container;
-    frameCameraToMeshes(this.camera, this.scene.meshes);
-    if (this.staticFrozen) setMeshesFrozen(this.scene.meshes, true);
+    frameCameraToMeshes(this.camera, this.modelMeshes());
+    if (this.staticFrozen) setMeshesFrozen(this.modelMeshes(), true);
     if (this.wireframe) this.setWireframe(true);
     this.logical = LogicalScene.fromContainer(container);
     this.selection = new SelectionManager(this.scene, this.logical);
@@ -93,12 +102,23 @@ export class Viewer {
       this.onInstancingStats?.(null);
     }
     // Instancing replaced the mesh set; re-apply the freeze so the new meshes are static too.
-    if (this.staticFrozen) setMeshesFrozen(this.scene.meshes, true);
+    if (this.staticFrozen) setMeshesFrozen(this.modelMeshes(), true);
   }
 
-  /** Re-fit the camera to the current scene's meshes (same framing used after load). */
+  /** Scene meshes excluding the environment skybox — the backdrop is a scale-1000 mesh
+   *  that would blow out camera framing and must not be frozen (it tracks the camera). */
+  private modelMeshes(): AbstractMesh[] {
+    return this.scene.meshes.filter((m) => !this.environment.isEnvironmentMesh(m));
+  }
+
+  /** Re-fit the camera to the current model's meshes (same framing used after load). */
   frameCamera(): void {
-    frameCameraToMeshes(this.camera, this.scene.meshes);
+    frameCameraToMeshes(this.camera, this.modelMeshes());
+  }
+
+  /** Show/hide the environment skybox. IBL stays on regardless (see EnvironmentController). */
+  setEnvironmentVisible(visible: boolean): void {
+    this.environment.setSkyboxVisible(visible);
   }
 
   /** Toggle wireframe rendering across every material currently in the scene.
@@ -129,7 +149,7 @@ export class Viewer {
    */
   setStaticFrozen(frozen: boolean): void {
     this.staticFrozen = frozen;
-    setMeshesFrozen(this.scene.meshes, frozen);
+    setMeshesFrozen(this.modelMeshes(), frozen);
   }
 
   /** Gizmo seam: thaw one mesh so it tracks live edits while the rest of the scene stays frozen.
@@ -145,6 +165,7 @@ export class Viewer {
 
   dispose(): void {
     this.disposeSelection();
+    this.environment.dispose();
     window.removeEventListener("resize", this.onResize);
     this.current?.dispose();
     this.perf.dispose();

@@ -42,6 +42,7 @@ interface ViewerState {
   instancingStats: InstancingStats | null;
   frozen: boolean;
   wireframe: boolean;
+  environmentVisible: boolean;
   tree: LogicalTree | null;
   selectedId: string | null;
   requestLoad: (id: ModelId) => void;
@@ -54,6 +55,7 @@ interface ViewerState {
   setInstancingStats: (s: InstancingStats | null) => void;
   setFrozen: (on: boolean) => void;
   setWireframe: (on: boolean) => void;
+  setEnvironmentVisible: (on: boolean) => void;
   setTree: (tree: LogicalTree | null) => void;
   selectElement: (id: string | null) => void;
   reset: () => void;
@@ -68,6 +70,7 @@ export const useViewerStore = create<ViewerState>((set) => ({
   instancingStats: null,
   frozen: false,
   wireframe: false,
+  environmentVisible: true,
   tree: null,
   selectedId: null,
   requestLoad: (id) => set({ status: "loading", modelId: id, error: null, tree: null, selectedId: null }),
@@ -79,7 +82,8 @@ export const useViewerStore = create<ViewerState>((set) => ({
   setInstancingStats: (instancingStats) => set({ instancingStats }),
   setFrozen: (frozen) => set({ frozen }),
   setWireframe: (wireframe) => set({ wireframe }),
+  setEnvironmentVisible: (environmentVisible) => set({ environmentVisible }),
   setTree: (tree) => set({ tree }),
   selectElement: (selectedId) => set({ selectedId }),
-  reset: () => set({ status: "idle", modelId: null, error: null, perf: null, instancing: false, instancingStats: null, frozen: false, wireframe: false, tree: null, selectedId: null }),
+  reset: () => set({ status: "idle", modelId: null, error: null, perf: null, instancing: false, instancingStats: null, frozen: false, wireframe: false, environmentVisible: true, tree: null, selectedId: null }),
 }));

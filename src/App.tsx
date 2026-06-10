@@ -62,6 +62,13 @@ export function App() {
     viewer.setWireframe(on);
   }
 
+  function handleEnvironment(on: boolean) {
+    const viewer = viewerRef.current;
+    if (!viewer) return;
+    useViewerStore.getState().setEnvironmentVisible(on);
+    viewer.setEnvironmentVisible(on);
+  }
+
   return (
     <div style={{ height: "100%", width: "100%", position: "relative" }}>
       <HierarchyPanel />
@@ -69,6 +76,7 @@ export function App() {
         onUpload={handleUpload}
         onFrame={handleFrame}
         onWireframe={handleWireframe}
+        onEnvironment={handleEnvironment}
       />
       <ModelPicker onPick={handlePick} />
       <ViewportCanvas

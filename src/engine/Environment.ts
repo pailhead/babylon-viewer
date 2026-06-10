@@ -1,6 +1,7 @@
 import "@babylonjs/core/Helpers/sceneHelpers"; // augments Scene with createDefaultSkybox
 import type { Scene } from "@babylonjs/core/scene";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
+import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { CubeTexture } from "@babylonjs/core/Materials/Textures/cubeTexture";
 
 /**
@@ -25,6 +26,20 @@ export class EnvironmentController {
     this.texture = texture;
     // pbr=true, scale=1000, blur=0, setGlobalEnvTexture=true (assigns scene.environmentTexture).
     this.skybox = this.scene.createDefaultSkybox(texture, true, 1000, 0, true);
+    // Clicks should fall through the backdrop to the model behind it.
+    if (this.skybox) this.skybox.isPickable = false;
+  }
+
+  /** Show/hide the visible skybox backdrop without touching IBL: `scene.environmentTexture`
+   *  stays assigned, so PBR lighting/reflections persist even when the skybox is hidden. */
+  setSkyboxVisible(visible: boolean): void {
+    this.skybox?.setEnabled(visible);
+  }
+
+  /** True for the skybox mesh, so callers can exclude it from mesh-iterating routines
+   *  (camera framing, world-matrix freeze) where the scale-1000 backdrop would interfere. */
+  isEnvironmentMesh(mesh: AbstractMesh): boolean {
+    return mesh === this.skybox;
   }
 
   dispose(): void {

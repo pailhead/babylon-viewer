@@ -8,6 +8,10 @@ export const MODEL_URLS: Record<ModelId, string> = {
   stress: new URL("../assets/bim/schependomlaan.grid10x10.glb", import.meta.url).href,
 };
 
+// Prefiltered .env cubemap (IBL + skybox) served from Babylon's CDN — fetched at
+// runtime, nothing committed. Swap for a bundled file under public/ to go offline.
+export const ENVIRONMENT_URL = "https://assets.babylonjs.com/environments/environmentSpecular.env";
+
 export const MODEL_LABELS: Record<ModelId, string> = {
   hero: "Hero (4K textures)",
   fzk: "FZK-Haus (small BIM)",

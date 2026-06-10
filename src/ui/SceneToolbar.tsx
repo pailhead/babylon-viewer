@@ -12,12 +12,15 @@ export function SceneToolbar({
   onUpload,
   onFrame,
   onWireframe,
+  onEnvironment,
 }: {
   onUpload: (file: File) => void;
   onFrame: () => void;
   onWireframe: (on: boolean) => void;
+  onEnvironment: (on: boolean) => void;
 }) {
   const wireframe = useViewerStore((s) => s.wireframe);
+  const environmentVisible = useViewerStore((s) => s.environmentVisible);
   const fileRef = useRef<HTMLInputElement>(null);
 
   return (
@@ -36,7 +39,11 @@ export function SceneToolbar({
       <ToolButton label="Upload model (.glb / .gltf)" onClick={() => fileRef.current?.click()}>
         {icons.upload}
       </ToolButton>
-      <ToolButton label="Environment map — coming soon" disabled>
+      <ToolButton
+        label="Environment skybox"
+        active={environmentVisible}
+        onClick={() => onEnvironment(!environmentVisible)}
+      >
         {icons.environment}
       </ToolButton>
       <ToolButton label="Frame camera to model" onClick={onFrame}>
