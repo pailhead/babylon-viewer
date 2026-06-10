@@ -11,10 +11,10 @@ import type { Viewer } from "./engine/Viewer";
 export function App() {
   const viewerRef = useRef<Viewer | null>(null);
 
-  const selectedId = useViewerStore((s) => s.selectedId);
+  const selectedIds = useViewerStore((s) => s.selectedIds);
   useEffect(() => {
-    viewerRef.current?.selectById(selectedId);
-  }, [selectedId]);
+    viewerRef.current?.setSelection(selectedIds);
+  }, [selectedIds]);
 
   //TODO: Move out of body
   async function handlePick(id: ModelId) {
@@ -113,7 +113,15 @@ export function App() {
           v.onInstancingStats = (s) =>
             useViewerStore.getState().setInstancingStats(s);
           v.onTree = (t) => useViewerStore.getState().setTree(t);
-          v.onSelect = (id) => useViewerStore.getState().selectElement(id);
+          v.onSelect = (id, additive) => {
+            const store = useViewerStore.getState();
+            if (additive) {
+              if (id) store.toggleSelection(id);
+            } else {
+              store.selectElement(id);
+            }
+          };
+          v.onClearSelection = () => useViewerStore.getState().clearSelection();
           const { envMapId } = useViewerStore.getState();
           if (envMapId !== DEFAULT_ENV_MAP_ID) {
             const store = useViewerStore.getState();
