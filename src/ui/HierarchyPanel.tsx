@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type MouseEvent } from "react";
 import { useViewerStore, type LogicalTree, type ElementNode } from "../state/store";
 import { theme, surface } from "./theme";
 
@@ -57,6 +57,8 @@ export function HierarchyPanel() {
   const tree = useViewerStore((s) => s.tree);
   const selectedId = useViewerStore((s) => s.selectedId);
   const selectElement = useViewerStore((s) => s.selectElement);
+  const selectedIds = useViewerStore((s) => s.selectedIds);
+  const toggleSelection = useViewerStore((s) => s.toggleSelection);
   const [open, setOpen] = useState(true);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const rowRefs = useRef<Map<string, HTMLDivElement>>(new Map());
@@ -110,9 +112,13 @@ export function HierarchyPanel() {
               key={id}
               node={tree.nodes[id]}
               depth={depth}
-              selected={id === selectedId}
+              selected={selectedIds.includes(id)}
               expanded={expanded.has(id)}
-              onSelect={() => tree.nodes[id].selectable && selectElement(id)}
+              onSelect={(e) => {
+                if (!tree.nodes[id].selectable) return;
+                if (e.shiftKey) toggleSelection(id);
+                else selectElement(id);
+              }}
               onToggle={() => toggle(id)}
               registerRef={(el) => {
                 if (el) rowRefs.current.set(id, el);
@@ -139,7 +145,7 @@ function Row({
   depth: number;
   selected: boolean;
   expanded: boolean;
-  onSelect: () => void;
+  onSelect: (e: MouseEvent) => void;
   onToggle: () => void;
   registerRef: (el: HTMLDivElement | null) => void;
 }) {
@@ -162,6 +168,7 @@ function Row({
         background: selected ? theme.accentSoft : hover ? theme.buttonHover : undefined,
         color: selected ? theme.accent : node.selectable ? theme.text : theme.textFaint,
         whiteSpace: "nowrap",
+        userSelect: "none",
       }}
     >
       <span
