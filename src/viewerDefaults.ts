@@ -1,1 +1,2 @@
 export const DEFAULT_ENVIRONMENT_BLUR = 0.5;
+export const MAX_EFFECTIVE_ENVIRONMENT_BLUR = 0.8;

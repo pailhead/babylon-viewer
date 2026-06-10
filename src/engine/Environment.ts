@@ -4,7 +4,7 @@ import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { CubeTexture } from "@babylonjs/core/Materials/Textures/cubeTexture";
-import { DEFAULT_ENVIRONMENT_BLUR } from "../viewerDefaults";
+import { DEFAULT_ENVIRONMENT_BLUR, MAX_EFFECTIVE_ENVIRONMENT_BLUR } from "../viewerDefaults";
 
 /**
  * Owns the scene's cubemap environment: a prefiltered `.env` CubeTexture driving
@@ -65,7 +65,7 @@ export class EnvironmentController {
     if (token !== this.loadToken) return;
 
     // pbr=true, scale=1000, setGlobalEnvTexture=true (assigns scene.environmentTexture).
-    this.skybox = this.scene.createDefaultSkybox(texture, true, 1000, this.blur, true);
+    this.skybox = this.scene.createDefaultSkybox(texture, true, 1000, this.effectiveBlur(), true);
     // Clicks should fall through the backdrop to the model behind it.
     if (this.skybox) this.skybox.isPickable = false;
     this.setBlur(this.blur); // re-apply any blur set before this (re)load
@@ -76,7 +76,7 @@ export class EnvironmentController {
   setBlur(amount: number): void {
     this.blur = Math.min(Math.max(amount, 0), 1);
     const mat = this.skybox?.material as PBRMaterial | null | undefined;
-    if (mat) mat.microSurface = 1 - this.blur;
+    if (mat) mat.microSurface = 1 - this.effectiveBlur();
   }
 
   /** Show/hide the visible skybox backdrop without touching IBL: `scene.environmentTexture`
@@ -110,5 +110,9 @@ export class EnvironmentController {
     }
     this.texture?.dispose();
     this.texture = null;
+  }
+
+  private effectiveBlur(): number {
+    return this.blur * MAX_EFFECTIVE_ENVIRONMENT_BLUR;
   }
 }

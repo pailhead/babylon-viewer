@@ -46,7 +46,7 @@ describe("EnvironmentController", () => {
     scene.dispose();
   });
 
-  it("applies a half-blurred backdrop when an environment first loads", async () => {
+  it("maps the default slider blur to 80% of its value when an environment first loads", async () => {
     const material = { microSurface: 1 };
     const skybox = {
       material,
@@ -64,8 +64,29 @@ describe("EnvironmentController", () => {
     await env.setEnvironment("example.env");
 
     const texture = cubeTextureMock.latest as unknown as CubeTexture;
-    expect(scene.createDefaultSkybox).toHaveBeenCalledWith(texture, true, 1000, 0.5, true);
-    expect(material.microSurface).toBe(0.5);
+    expect(scene.createDefaultSkybox).toHaveBeenCalledWith(texture, true, 1000, 0.4, true);
+    expect(material.microSurface).toBe(0.6);
     expect(skybox.isPickable).toBe(false);
+  });
+
+  it("maps the maximum slider blur to 0.8 effective cubemap blur", async () => {
+    const material = { microSurface: 1 };
+    const skybox = {
+      material,
+      isPickable: true,
+      dispose: vi.fn(),
+      setEnabled: vi.fn(),
+    };
+    const scene = {
+      environmentTexture: null,
+      createDefaultSkybox: vi.fn().mockReturnValue(skybox),
+    } as unknown as Scene;
+
+    const env = new EnvironmentController(scene);
+    await env.setEnvironment("example.env");
+
+    env.setBlur(1);
+
+    expect(material.microSurface).toBeCloseTo(0.2);
   });
 });
