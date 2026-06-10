@@ -106,6 +106,8 @@ export class Viewer {
   setWireframe(on: boolean): void {
     this.wireframe = on;
     for (const m of this.scene.materials) m.wireframe = on;
+    // Wireframe meshes shouldn't be outlined — drop or restore the highlight to match.
+    this.selection?.refresh();
   }
 
   /** Highlight an element by logical id, or clear when null. */
