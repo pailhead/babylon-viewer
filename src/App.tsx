@@ -16,6 +16,7 @@ export function App() {
     viewerRef.current?.selectById(selectedId);
   }, [selectedId]);
 
+  //TODO: Move out of body
   async function handlePick(id: ModelId) {
     const viewer = viewerRef.current;
     if (!viewer) return;
@@ -64,13 +65,18 @@ export function App() {
   return (
     <div style={{ height: "100%", width: "100%", position: "relative" }}>
       <HierarchyPanel />
-      <SceneToolbar onUpload={handleUpload} onFrame={handleFrame} onWireframe={handleWireframe} />
+      <SceneToolbar
+        onUpload={handleUpload}
+        onFrame={handleFrame}
+        onWireframe={handleWireframe}
+      />
       <ModelPicker onPick={handlePick} />
       <ViewportCanvas
         onReady={(v) => {
           viewerRef.current = v;
           v.onPerfSample = (s) => useViewerStore.getState().setPerf(s);
-          v.onInstancingStats = (s) => useViewerStore.getState().setInstancingStats(s);
+          v.onInstancingStats = (s) =>
+            useViewerStore.getState().setInstancingStats(s);
           v.onTree = (t) => useViewerStore.getState().setTree(t);
           v.onSelect = (id) => useViewerStore.getState().selectElement(id);
         }}

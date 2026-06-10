@@ -11,5 +11,15 @@ export function ViewportCanvas({ onReady }: { onReady?: (v: Viewer) => void }) {
     // construct exactly one Viewer per mount
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  return <canvas ref={canvasRef} style={{ width: "100%", height: "100%", display: "block", outline: "none" }} />;
+  return (
+    <canvas
+      ref={canvasRef}
+      style={{
+        width: "100%",
+        height: "100%",
+        display: "block",
+        outline: "none",
+      }}
+    />
+  );
 }
