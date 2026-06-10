@@ -38,3 +38,18 @@ describe("viewer store — perf slice", () => {
     expect(useViewerStore.getState().perf).toBeNull();
   });
 });
+
+describe("viewer store — instancing slice", () => {
+  beforeEach(() => useViewerStore.getState().reset());
+
+  it("toggles instancing and records stats; reset clears them", () => {
+    expect(useViewerStore.getState().instancing).toBe(false);
+    useViewerStore.getState().setInstancing(true);
+    expect(useViewerStore.getState().instancing).toBe(true);
+    useViewerStore.getState().setInstancingStats({ groupsInstanced: 3, instancesCreated: 120 });
+    expect(useViewerStore.getState().instancingStats?.instancesCreated).toBe(120);
+    useViewerStore.getState().reset();
+    expect(useViewerStore.getState().instancing).toBe(false);
+    expect(useViewerStore.getState().instancingStats).toBeNull();
+  });
+});
