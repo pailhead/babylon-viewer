@@ -63,7 +63,8 @@ export class SelectionManager {
   }
 
   get selectedIds(): string[] {
-    return this.selected;
+    // Copy: callers must not mutate our internal selection array.
+    return [...this.selected];
   }
 
   /** Highlight exactly the meshes for `ids`, diffing against the current set. */
