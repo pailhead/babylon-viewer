@@ -9,10 +9,9 @@ import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 import { frameCameraToMeshes } from "./camera";
 import { loadModelIntoScene } from "./GltfLoader";
 import { PerfMonitor } from "./perf/PerfMonitor";
-import type { PerfSnapshot, HashBenchmark } from "../state/store";
-import { WorkerBridge } from "./workers/WorkerBridge";
-import { benchmarkHashing } from "./workers/geometryBenchmark";
+import type { PerfSnapshot } from "../state/store";
 import { instanceableMeshes } from "./optimize/signature";
+import { hashGeometry } from "./optimize/geometryHash";
 import { InstancingPass } from "./optimize/InstancingPass";
 import type { InstancingStats } from "../state/store";
 
@@ -23,12 +22,10 @@ export class Viewer {
   private current: AssetContainer | null = null;
   private readonly onResize = () => this.engine.resize();
   private readonly perf: PerfMonitor;
-  private readonly bridge = new WorkerBridge();
   private readonly instancingPass = new InstancingPass();
   private lastPerfMs = 0;
   /** Set by the app to receive throttled perf snapshots (~3 Hz). */
   onPerfSample?: (snapshot: PerfSnapshot) => void;
-  onHashBench?: (b: HashBenchmark) => void;
   onInstancingStats?: (s: InstancingStats | null) => void;
 
   constructor(canvas: HTMLCanvasElement) {
@@ -59,15 +56,13 @@ export class Viewer {
     const container = await loadModelIntoScene(this.scene, url);
     this.current = container;
     frameCameraToMeshes(this.camera, this.scene.meshes);
-    benchmarkHashing(this.scene, this.bridge).then((b) => this.onHashBench?.(b)).catch((e) => console.error("[hashBench]", e));
   }
 
-  /** Toggle geometry instancing. Hashes mesh geometry in the worker, then collapses groups. */
-  async setInstancing(on: boolean): Promise<void> {
+  /** Toggle geometry instancing. Hashes mesh geometry on the main thread, then collapses groups. */
+  setInstancing(on: boolean): void {
     if (on && !this.instancingPass.applied) {
       const meshes = instanceableMeshes(this.scene);
-      const buffers = meshes.map((m) => new Float32Array(m.getVerticesData(VertexBuffer.PositionKind)!).buffer);
-      const { hashes } = await this.bridge.hashBuffers(buffers);
+      const hashes = meshes.map((m) => hashGeometry(new Float32Array(m.getVerticesData(VertexBuffer.PositionKind)!).buffer));
       const stats = this.instancingPass.apply(meshes, hashes);
       this.onInstancingStats?.(stats);
     } else if (!on && this.instancingPass.applied) {
@@ -80,7 +75,6 @@ export class Viewer {
     window.removeEventListener("resize", this.onResize);
     this.current?.dispose();
     this.perf.dispose();
-    this.bridge.dispose();
     this.scene.dispose();
     this.engine.dispose();
   }
