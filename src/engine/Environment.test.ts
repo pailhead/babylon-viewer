@@ -13,9 +13,15 @@ const cubeTextureMock = vi.hoisted(() => ({
 vi.mock("@babylonjs/core/Materials/Textures/cubeTexture", () => ({
   CubeTexture: Object.assign(
     vi.fn().mockImplementation((url, _scene, _extensions, _noMipmap, _files, onLoad, onError) => {
+      const reflectionTexture = {
+        coordinatesMode: undefined,
+        dispose: vi.fn(),
+      };
       const texture = {
         url,
         dispose: vi.fn(),
+        clone: vi.fn().mockReturnValue(reflectionTexture),
+        reflectionTexture,
         load: () => onLoad?.(),
         fail: (message = "load failed") => onError?.(message),
       };
@@ -104,23 +110,21 @@ describe("EnvironmentController", () => {
     cubeTextureMock.autoLoad = false;
 
     const firstSkybox = {
-      material: { microSurface: 1 },
+      material: {
+        microSurface: 1,
+        reflectionTexture: {
+          dispose: vi.fn(),
+        },
+      },
       isPickable: true,
       dispose: vi.fn(),
       setEnabled: vi.fn(),
     };
-    const secondSkybox = {
-      material: { microSurface: 1 },
-      isPickable: true,
-      dispose: vi.fn(),
-      setEnabled: vi.fn(),
-    };
-    const skyboxes = [firstSkybox, secondSkybox];
     const scene = {
       environmentTexture: null,
       createDefaultSkybox: vi.fn().mockImplementation((texture) => {
         scene.environmentTexture = texture;
-        return skyboxes.shift();
+        return firstSkybox;
       }),
     } as unknown as Scene;
 
@@ -142,7 +146,10 @@ describe("EnvironmentController", () => {
     await secondLoad;
 
     expect(scene.environmentTexture).toBe(secondTexture);
-    expect(firstSkybox.dispose).toHaveBeenCalledWith(false, true);
+    expect(scene.createDefaultSkybox).toHaveBeenCalledOnce();
+    expect(firstSkybox.dispose).not.toHaveBeenCalled();
+    expect(firstSkybox.material.reflectionTexture).toBe(secondTexture.reflectionTexture);
+    expect(secondTexture.clone).toHaveBeenCalledOnce();
     expect(firstTexture.dispose).toHaveBeenCalledOnce();
   });
 });

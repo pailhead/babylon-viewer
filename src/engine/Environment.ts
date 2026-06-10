@@ -3,6 +3,8 @@ import type { Scene } from "@babylonjs/core/scene";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
+import type { BaseTexture } from "@babylonjs/core/Materials/Textures/baseTexture";
+import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { CubeTexture } from "@babylonjs/core/Materials/Textures/cubeTexture";
 import { DEFAULT_ENVIRONMENT_BLUR, MAX_EFFECTIVE_ENVIRONMENT_BLUR } from "../viewerDefaults";
 
@@ -19,6 +21,7 @@ export class EnvironmentController {
   private texture: CubeTexture | null = null;
   private pendingTexture: CubeTexture | null = null;
   private skybox: Mesh | null = null;
+  private skyboxReflectionTexture: BaseTexture | null = null;
   private skyboxVisible = true;
   private blur = DEFAULT_ENVIRONMENT_BLUR;
   /** Bumped on every (re)load and on teardown. A load whose token no longer matches
@@ -75,10 +78,17 @@ export class EnvironmentController {
     this.pendingTexture = null;
 
     const previousTexture = this.texture;
-    const previousSkybox = this.skybox;
 
-    // pbr=true, scale=1000, setGlobalEnvTexture=true (assigns scene.environmentTexture).
-    const nextSkybox = this.scene.createDefaultSkybox(texture, true, 1000, this.effectiveBlur(), true);
+    if (this.updateExistingSkybox(texture)) {
+      this.texture = texture;
+      this.skybox?.setEnabled(this.skyboxVisible);
+      this.setBlur(this.blur); // re-apply any blur set before this (re)load
+      this.disposeTexture(previousTexture);
+      return;
+    }
+
+    const previousSkybox = this.skybox;
+    const nextSkybox = this.createSkybox(texture);
     this.texture = texture;
     this.skybox = nextSkybox;
     // Clicks should fall through the backdrop to the model behind it.
@@ -121,6 +131,7 @@ export class EnvironmentController {
     this.disposeEnvironment(this.texture, this.skybox);
     this.texture = null;
     this.skybox = null;
+    this.skyboxReflectionTexture = null;
   }
 
   private cancelPendingLoad(): void {
@@ -134,10 +145,47 @@ export class EnvironmentController {
     // dispose(doNotRecurse=false, disposeMaterialAndTextures=true) frees the skybox's
     // cloned SKYBOX_MODE material + its texture.
     skybox?.dispose(false, true);
+    if (skybox === this.skybox) {
+      this.skyboxReflectionTexture = null;
+    }
+    this.disposeTexture(texture);
+  }
+
+  private disposeTexture(texture: CubeTexture | null): void {
     if (this.scene.environmentTexture === texture) {
       this.scene.environmentTexture = null;
     }
     texture?.dispose();
+  }
+
+  private createSkybox(texture: CubeTexture): Mesh | null {
+    // pbr=true, scale=1000, setGlobalEnvTexture=true (assigns scene.environmentTexture).
+    const skybox = this.scene.createDefaultSkybox(texture, true, 1000, this.effectiveBlur(), true);
+    this.skyboxReflectionTexture = this.getSkyboxReflectionTexture(skybox);
+    return skybox;
+  }
+
+  private updateExistingSkybox(texture: CubeTexture): boolean {
+    const mat = this.skybox?.material as PBRMaterial | null | undefined;
+    if (!mat) return false;
+
+    const nextReflectionTexture = texture.clone();
+    if (!nextReflectionTexture) return false;
+
+    const previousReflectionTexture = this.skyboxReflectionTexture ?? mat.reflectionTexture;
+    nextReflectionTexture.coordinatesMode = Texture.SKYBOX_MODE;
+    mat.reflectionTexture = nextReflectionTexture;
+    this.skyboxReflectionTexture = nextReflectionTexture;
+    this.scene.environmentTexture = texture;
+    if (previousReflectionTexture !== nextReflectionTexture) {
+      previousReflectionTexture?.dispose();
+    }
+    return true;
+  }
+
+  private getSkyboxReflectionTexture(skybox: Mesh | null): BaseTexture | null {
+    const mat = skybox?.material as PBRMaterial | null | undefined;
+    return mat?.reflectionTexture ?? null;
   }
 
   private effectiveBlur(): number {
