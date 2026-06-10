@@ -16,6 +16,9 @@ import { hashGeometry } from "./optimize/geometryHash";
 import { InstancingPass } from "./optimize/InstancingPass";
 import { setMeshesFrozen } from "./optimize/staticFreeze";
 import type { InstancingStats } from "../state/store";
+import { LogicalScene } from "./LogicalScene";
+import { SelectionManager } from "./SelectionManager";
+import type { LogicalTree } from "../state/store";
 
 export class Viewer {
   readonly engine: Engine;
@@ -30,6 +33,12 @@ export class Viewer {
   /** Set by the app to receive throttled perf snapshots (~3 Hz). */
   onPerfSample?: (snapshot: PerfSnapshot) => void;
   onInstancingStats?: (s: InstancingStats | null) => void;
+  private logical: LogicalScene | null = null;
+  private selection: SelectionManager | null = null;
+  /** Set by the app to receive the logical tree after each load (or null on reset). */
+  onTree?: (tree: LogicalTree | null) => void;
+  /** Set by the app to receive the id of a viewport pick (or null to clear). */
+  onSelect?: (id: string | null) => void;
 
   constructor(canvas: HTMLCanvasElement) {
     this.engine = new Engine(canvas, true, { preserveDrawingBuffer: true, stencil: true });
@@ -54,12 +63,19 @@ export class Viewer {
   /** Dispose any previous model, load `url`, frame the camera. */
   async loadModel(url: string): Promise<void> {
     this.instancingPass.revert();
+    this.disposeSelection();
+    this.onTree?.(null);
+    this.onSelect?.(null);
     this.current?.dispose();
     this.current = null;
     const container = await loadModelIntoScene(this.scene, url);
     this.current = container;
     frameCameraToMeshes(this.camera, this.scene.meshes);
     if (this.staticFrozen) setMeshesFrozen(this.scene.meshes, true);
+    this.logical = LogicalScene.fromContainer(container);
+    this.selection = new SelectionManager(this.scene, this.logical);
+    this.selection.onPick = (id) => this.onSelect?.(id);
+    this.onTree?.(this.logical.tree);
   }
 
   /** Toggle geometry instancing. Hashes mesh geometry on the main thread, then collapses groups. */
@@ -75,6 +91,18 @@ export class Viewer {
     }
     // Instancing replaced the mesh set; re-apply the freeze so the new meshes are static too.
     if (this.staticFrozen) setMeshesFrozen(this.scene.meshes, true);
+  }
+
+  /** Highlight an element by logical id, or clear when null. */
+  selectById(id: string | null): void {
+    this.selection?.selectById(id);
+  }
+
+  private disposeSelection(): void {
+    this.selection?.dispose();
+    this.selection = null;
+    this.logical?.dispose();
+    this.logical = null;
   }
 
   /**
@@ -99,6 +127,7 @@ export class Viewer {
   }
 
   dispose(): void {
+    this.disposeSelection();
     window.removeEventListener("resize", this.onResize);
     this.current?.dispose();
     this.perf.dispose();
