@@ -24,11 +24,7 @@ export function ModelPicker({ onPick }: { onPick: (id: ModelId) => void }) {
           </Segment>
         ))}
       </div>
-      {(loading || error) && (
-        <div style={{ ...status_, color: error ? "#ff8a8a" : theme.textDim }}>
-          {error ? `Error: ${error}` : "Loading…"}
-        </div>
-      )}
+      {error && <div style={status_}>Error: {error}</div>}
     </div>
   );
 }
@@ -91,6 +87,12 @@ const pill: CSSProperties = {
 };
 
 const status_: CSSProperties = {
+  // Float above the pill so showing/hiding it never shifts the buttons.
+  position: "absolute",
+  bottom: "100%",
+  marginBottom: 8,
   font: theme.fontMono,
+  color: "#ff8a8a",
   padding: "2px 8px",
+  whiteSpace: "nowrap",
 };
