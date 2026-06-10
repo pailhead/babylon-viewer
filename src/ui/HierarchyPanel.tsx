@@ -61,6 +61,11 @@ export function HierarchyPanel() {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const rowRefs = useRef<Map<string, HTMLDivElement>>(new Map());
 
+  // Fully expand the tree whenever a new model loads.
+  useEffect(() => {
+    setExpanded(tree ? new Set(Object.keys(tree.nodes)) : new Set());
+  }, [tree]);
+
   // When selection arrives (e.g. from a viewport pick), expand its ancestors so it's visible.
   useEffect(() => {
     if (!tree || !selectedId) return;
