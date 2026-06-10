@@ -1,15 +1,21 @@
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { ViewportCanvas } from "./ui/ViewportCanvas";
 import { ModelPicker } from "./ui/ModelPicker";
 import { PerfHud } from "./ui/PerfHud";
 import { InstancingToggle } from "./ui/InstancingToggle";
 import { FreezeToggle } from "./ui/FreezeToggle";
+import { HierarchyPanel } from "./ui/HierarchyPanel";
 import { useViewerStore, type ModelId } from "./state/store";
 import { MODEL_URLS } from "./assets";
 import type { Viewer } from "./engine/Viewer";
 
 export function App() {
   const viewerRef = useRef<Viewer | null>(null);
+
+  const selectedId = useViewerStore((s) => s.selectedId);
+  useEffect(() => {
+    viewerRef.current?.selectById(selectedId);
+  }, [selectedId]);
 
   async function handlePick(id: ModelId) {
     const viewer = viewerRef.current;
@@ -30,6 +36,7 @@ export function App() {
     const viewer = viewerRef.current;
     if (!viewer) return;
     useViewerStore.getState().setInstancing(on);
+    useViewerStore.getState().selectElement(null);
     viewer.setInstancing(on);
   }
 
@@ -45,11 +52,14 @@ export function App() {
       <ModelPicker onPick={handlePick} />
       <InstancingToggle onToggle={handleInstancing} />
       <FreezeToggle onToggle={handleFreeze} />
+      <HierarchyPanel />
       <ViewportCanvas
         onReady={(v) => {
           viewerRef.current = v;
           v.onPerfSample = (s) => useViewerStore.getState().setPerf(s);
           v.onInstancingStats = (s) => useViewerStore.getState().setInstancingStats(s);
+          v.onTree = (t) => useViewerStore.getState().setTree(t);
+          v.onSelect = (id) => useViewerStore.getState().selectElement(id);
         }}
       />
       <PerfHud />
