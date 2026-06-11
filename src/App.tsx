@@ -3,7 +3,9 @@ import { ViewportCanvas } from "./ui/ViewportCanvas";
 import { PerfHud } from "./ui/PerfHud";
 import { SceneToolbar } from "./ui/SceneToolbar";
 import { HierarchyPanel } from "./ui/HierarchyPanel";
+import { IsolateOverlay } from "./ui/IsolateOverlay";
 import { applyHierarchyDelete, applyHierarchyVisibilityChange, isEditableTarget } from "./ui/hierarchyActions";
+import { isIsolateShortcut } from "./ui/isolateActions";
 import { useViewerStore, type ModelId } from "./state/store";
 import { DEFAULT_ENV_MAP_ID, ENV_MAP_URLS, MODEL_URLS, type EnvMapId } from "./assets";
 import type { Viewer } from "./engine/Viewer";
@@ -12,6 +14,7 @@ export function App() {
   const viewerRef = useRef<Viewer | null>(null);
 
   const selectedIds = useViewerStore((s) => s.selectedIds);
+  const isolateMode = useViewerStore((s) => s.isolateMode);
   useEffect(() => {
     viewerRef.current?.setSelection(selectedIds);
   }, [selectedIds]);
@@ -43,8 +46,27 @@ export function App() {
     );
   }
 
+  function handleExitIsolateMode() {
+    viewerRef.current?.exitIsolateMode();
+    useViewerStore.getState().setIsolateMode(false);
+  }
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (isIsolateShortcut(e)) {
+        const viewer = viewerRef.current;
+        const store = useViewerStore.getState();
+        if (!viewer) return;
+        e.preventDefault();
+        if (store.isolateMode) {
+          viewer.exitIsolateMode();
+          store.setIsolateMode(false);
+          return;
+        }
+        if (viewer.enterIsolateMode(store.selectedIds)) store.setIsolateMode(true);
+        return;
+      }
+
       if (e.key !== "Backspace" || isEditableTarget(e.target)) return;
       const ids = useViewerStore.getState().selectedIds;
       if (ids.length === 0) return;
@@ -202,6 +224,7 @@ export function App() {
           }
         }}
       />
+      <IsolateOverlay active={isolateMode} onExit={handleExitIsolateMode} />
       <PerfHud />
     </div>
   );
