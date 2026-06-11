@@ -10,16 +10,26 @@ export function MaterialEditorPopover({
   nodeName,
   getState,
   onChange,
+  onEditBegin,
+  onEditCommit,
 }: {
   nodeId: string;
   nodeName: string;
   getState: (id: string) => MaterialState | null;
   onChange: (id: string, prop: MaterialProp, value: number | string) => void;
+  onEditBegin?: (id: string) => void;
+  onEditCommit?: (id: string) => void;
 }) {
   const [state, setState] = useState<MaterialState | null>(null);
 
   function handleOpenChange(open: boolean) {
-    setState(open ? getState(nodeId) : null);
+    if (open) {
+      onEditBegin?.(nodeId);
+      setState(getState(nodeId));
+    } else {
+      onEditCommit?.(nodeId);
+      setState(null);
+    }
   }
 
   function edit(prop: MaterialProp, value: number | string) {

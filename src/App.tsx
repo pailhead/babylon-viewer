@@ -73,6 +73,14 @@ export function App() {
     viewerRef.current?.setMaterialProperty(id, prop, value);
   }
 
+  function handleMaterialEditBegin(id: string) {
+    viewerRef.current?.beginMaterialEdit(id);
+  }
+
+  function handleMaterialEditCommit(id: string) {
+    viewerRef.current?.commitMaterialEdit(id);
+  }
+
   function handleExitIsolateMode() {
     viewerRef.current?.exitIsolateMode();
     useViewerStore.getState().setIsolateMode(false);
@@ -228,6 +236,8 @@ export function App() {
         onRename={handleHierarchyRename}
         getMaterialState={(id) => viewerRef.current?.getMaterialState(id) ?? null}
         onMaterialChange={handleMaterialChange}
+        onMaterialEditBegin={handleMaterialEditBegin}
+        onMaterialEditCommit={handleMaterialEditCommit}
       />
       <SceneToolbar
         onUpload={handleUpload}

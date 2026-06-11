@@ -105,6 +105,8 @@ interface HierarchyPanelProps {
   onRename?: (id: string, name: string) => void;
   getMaterialState?: (id: string) => MaterialState | null;
   onMaterialChange?: (id: string, prop: MaterialProp, value: number | string) => void;
+  onMaterialEditBegin?: (id: string) => void;
+  onMaterialEditCommit?: (id: string) => void;
 }
 
 export function HierarchyPanel({
@@ -114,6 +116,8 @@ export function HierarchyPanel({
   onRename,
   getMaterialState,
   onMaterialChange,
+  onMaterialEditBegin,
+  onMaterialEditCommit,
 }: HierarchyPanelProps = {}) {
   const tree = useViewerStore((s) => s.tree);
   const selectedId = useViewerStore((s) => s.selectedId);
@@ -187,6 +191,8 @@ export function HierarchyPanel({
               onRename={onRename}
               getMaterialState={getMaterialState}
               onMaterialChange={onMaterialChange}
+              onMaterialEditBegin={onMaterialEditBegin}
+              onMaterialEditCommit={onMaterialEditCommit}
               registerRef={(el) => {
                 if (el) rowRefs.current.set(id, el);
                 else rowRefs.current.delete(id);
@@ -212,6 +218,8 @@ export function HierarchyRow({
   onRename,
   getMaterialState,
   onMaterialChange,
+  onMaterialEditBegin,
+  onMaterialEditCommit,
   registerRef,
   editing = false,
 }: {
@@ -227,6 +235,8 @@ export function HierarchyRow({
   onRename?: (id: string, name: string) => void;
   getMaterialState?: (id: string) => MaterialState | null;
   onMaterialChange?: (id: string, prop: MaterialProp, value: number | string) => void;
+  onMaterialEditBegin?: (id: string) => void;
+  onMaterialEditCommit?: (id: string) => void;
   registerRef: (el: HTMLDivElement | null) => void;
   editing?: boolean;
 }) {
@@ -352,6 +362,8 @@ export function HierarchyRow({
               nodeName={node.name}
               getState={getMaterialState}
               onChange={onMaterialChange}
+              onEditBegin={onMaterialEditBegin}
+              onEditCommit={onMaterialEditCommit}
             />
           )}
           {(onVisibilityChange || onHide) && (
