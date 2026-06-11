@@ -5,11 +5,12 @@ import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Color4 } from "@babylonjs/core/Maths/math.color";
 import type { AssetContainer } from "@babylonjs/core/assetContainer";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { Node } from "@babylonjs/core/node";
 import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 import { GLTF2Export } from "@babylonjs/serializers/glTF/2.0/glTFSerializer";
 import { frameCameraToMeshes, keepPanningScaledToZoom } from "./camera";
-import { loadModelIntoScene } from "./GltfLoader";
+import { loadModelIntoScene, type LoadOptions, type ModelSource } from "./GltfLoader";
 import { PerfMonitor } from "./perf/PerfMonitor";
 import type { PerfSnapshot } from "../state/store";
 import { instanceableMeshes } from "./optimize/signature";
@@ -21,8 +22,10 @@ import { LogicalScene } from "./LogicalScene";
 import { SelectionManager } from "./SelectionManager";
 import { GizmoController } from "./GizmoController";
 import { EnvironmentController } from "./Environment";
+import { WireframeOverlay, isWireframeOverlayMesh } from "./WireframeOverlay";
 import { ENVIRONMENT_URL } from "../assets";
 import type { LogicalTree } from "../state/store";
+import type { WireframeMode } from "../state/store";
 
 export function setContainerWireframe(container: AssetContainer | null, on: boolean): void {
   for (const material of container?.materials ?? []) material.wireframe = on;
@@ -38,7 +41,8 @@ export class Viewer {
   private readonly perf: PerfMonitor;
   private readonly instancingPass = new InstancingPass();
   private staticFrozen = false;
-  private wireframe = false;
+  private wireframeMode: WireframeMode = "off";
+  private readonly wireframeOverlay = new WireframeOverlay();
   private lastPerfMs = 0;
   /** Set by the app to receive throttled perf snapshots (~3 Hz). */
   onPerfSample?: (snapshot: PerfSnapshot) => void;
@@ -86,9 +90,9 @@ export class Viewer {
     });
   }
 
-  /** Dispose any previous model, load `url`, frame the camera. `pluginExtension`
-   *  (e.g. ".glb") forces the loader when `url` has no extension, as for blob URLs. */
-  async loadModel(url: string, pluginExtension?: string): Promise<void> {
+  /** Dispose any previous model, load `source`, frame the camera. `pluginExtension`
+   *  (e.g. ".glb") forces the loader when `source` has no extension, as for File/blob URLs. */
+  async loadModel(source: ModelSource, options?: LoadOptions | string): Promise<void> {
     this.exitIsolateMode();
     this.instancingPass.revert();
     this.disposeSelection();
@@ -96,11 +100,12 @@ export class Viewer {
     this.onSelect?.(null, false);
     this.current?.dispose();
     this.current = null;
-    const container = await loadModelIntoScene(this.scene, url, { pluginExtension });
+    const loadOptions = typeof options === "string" ? { pluginExtension: options } : (options ?? {});
+    const container = await loadModelIntoScene(this.scene, source, loadOptions);
     this.current = container;
     frameCameraToMeshes(this.camera, this.modelMeshes());
     if (this.staticFrozen) setMeshesFrozen(this.modelMeshes(), true);
-    if (this.wireframe) this.setWireframe(true);
+    this.applyWireframeMode();
     this.logical = LogicalScene.fromContainer(container);
     this.selection = new SelectionManager(this.scene, this.logical);
     this.selection.onPick = (id, additive) => this.onSelect?.(id, additive);
@@ -115,6 +120,9 @@ export class Viewer {
 
   /** Toggle geometry instancing. Hashes mesh geometry on the main thread, then collapses groups. */
   setInstancing(on: boolean): void {
+    // Clear the overlay first so its clones are never swept into the instancing pass,
+    // then rebuild it over the resulting mesh set.
+    this.wireframeOverlay.revert();
     if (on && !this.instancingPass.applied) {
       const meshes = instanceableMeshes(this.scene);
       const hashes = meshes.map((m) => hashGeometry(new Float32Array(m.getVerticesData(VertexBuffer.PositionKind)!).buffer));
@@ -126,12 +134,15 @@ export class Viewer {
     }
     // Instancing replaced the mesh set; re-apply the freeze so the new meshes are static too.
     if (this.staticFrozen) setMeshesFrozen(this.modelMeshes(), true);
+    this.applyWireframeMode();
   }
 
   /** Scene meshes excluding the environment skybox — the backdrop is a scale-1000 mesh
    *  that would blow out camera framing and must not be frozen (it tracks the camera). */
   private modelMeshes(): AbstractMesh[] {
-    return this.scene.meshes.filter((m) => !this.environment.isEnvironmentMesh(m));
+    return this.scene.meshes.filter(
+      (m) => !this.environment.isEnvironmentMesh(m) && !isWireframeOverlayMesh(m)
+    );
   }
 
   /** Re-fit the camera to the current model's meshes (same framing used after load). */
@@ -159,11 +170,32 @@ export class Viewer {
     await this.environment.setEnvironment(url);
   }
 
-  /** Toggle wireframe rendering across the current model's materials.
-   *  Re-applied after each load (which brings its own materials). */
-  setWireframe(on: boolean): void {
-    this.wireframe = on;
-    setContainerWireframe(this.current, on);
+  /** Toggle wireframe rendering. Re-applied after each load (which brings its own meshes).
+   *  `"lines"` flips the model materials to wireframe; `"overlay"` keeps the solid fill and
+   *  draws a black wireframe over it via cloned, shared-geometry meshes. */
+  setWireframeMode(mode: WireframeMode): void {
+    this.wireframeMode = mode;
+    this.applyWireframeMode();
+  }
+
+  /** Apply whatever mode is currently active to the current model. Idempotent: it tears the
+   *  overlay down and rebuilds it from `wireframeMode`, so it is also safe to call after the
+   *  mesh set changes (load, instancing) — stale clones never linger on disposed sources. */
+  private applyWireframeMode(): void {
+    this.wireframeOverlay.revert();
+    setContainerWireframe(this.current, this.wireframeMode === "lines");
+    if (this.wireframeMode === "overlay") {
+      this.wireframeOverlay.apply(this.overlayCandidates(), this.scene);
+    }
+  }
+
+  /** Enabled, geometry-bearing model meshes that should receive a wireframe overlay clone.
+   *  The clones are intentionally left out of the freeze pass (modelMeshes excludes them): they
+   *  are parented to frozen sources and won't move, so per-frame matrix recompute is harmless. */
+  private overlayCandidates(): Mesh[] {
+    return this.modelMeshes().filter(
+      (m): m is Mesh => m instanceof Mesh && m.isEnabled() && m.getTotalVertices() > 0
+    );
   }
 
   /** Drive the selection bounding box + gizmo from the full selection set (empty → clear). */
@@ -287,6 +319,7 @@ export class Viewer {
   private shouldExportNode(node: Node): boolean {
     if (node === this.camera) return false;
     if (node.name === "gizmo-pivot") return false;
+    if (isWireframeOverlayMesh(node)) return false;
     return !isAbstractMesh(node) || !this.environment.isEnvironmentMesh(node);
   }
 
