@@ -4,6 +4,22 @@ import { Scene } from "@babylonjs/core/scene";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { instanceableMeshes, groupMeshesBySignature } from "./signature";
 
+describe("instanceableMeshes wireframe-overlay exclusion", () => {
+  it("ignores meshes marked as wireframe overlays", () => {
+    const engine = new NullEngine();
+    const scene = new Scene(engine);
+    const normal = CreateBox("normal", { size: 1 }, scene);
+    const overlay = CreateBox("normal__wireframe", { size: 1 }, scene);
+    overlay.metadata = { wireframeOverlay: true };
+
+    const result = instanceableMeshes(scene);
+    expect(result).toContain(normal);
+    expect(result).not.toContain(overlay);
+
+    engine.dispose();
+  });
+});
+
 describe("signature grouping", () => {
   it("lists instanceable meshes and groups by hash+material", () => {
     const engine = new NullEngine();

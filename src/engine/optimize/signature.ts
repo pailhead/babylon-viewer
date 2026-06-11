@@ -1,11 +1,16 @@
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { Scene } from "@babylonjs/core/scene";
+import { isWireframeOverlayMesh } from "../WireframeOverlay";
 
 /** Plain, enabled, non-instanced meshes that carry geometry — candidates for instancing. */
 export function instanceableMeshes(scene: Scene): Mesh[] {
   return scene.meshes.filter(
     (m): m is Mesh =>
-      m instanceof Mesh && m.isEnabled() && m.getTotalVertices() > 0 && !(m.thinInstanceCount > 0)
+      m instanceof Mesh &&
+      m.isEnabled() &&
+      m.getTotalVertices() > 0 &&
+      !(m.thinInstanceCount > 0) &&
+      !isWireframeOverlayMesh(m)
   );
 }
 
