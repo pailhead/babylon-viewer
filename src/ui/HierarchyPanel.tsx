@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type CSSProperties, type MouseEvent } from
 import { useViewerStore, type LogicalTree, type ElementNode } from "../state/store";
 import { theme, surface } from "./theme";
 import { Tooltip } from "./Tooltip";
+import { MaterialEditorPopover } from "./MaterialEditorPopover";
+import type { MaterialState, MaterialProp } from "../engine/materialEditing";
 
 interface FlatRow {
   id: string;
@@ -101,9 +103,18 @@ interface HierarchyPanelProps {
   onVisibilityChange?: (id: string, visible: boolean) => void;
   onDelete?: (id: string) => void;
   onRename?: (id: string, name: string) => void;
+  getMaterialState?: (id: string) => MaterialState | null;
+  onMaterialChange?: (id: string, prop: MaterialProp, value: number | string) => void;
 }
 
-export function HierarchyPanel({ onHide, onVisibilityChange, onDelete, onRename }: HierarchyPanelProps = {}) {
+export function HierarchyPanel({
+  onHide,
+  onVisibilityChange,
+  onDelete,
+  onRename,
+  getMaterialState,
+  onMaterialChange,
+}: HierarchyPanelProps = {}) {
   const tree = useViewerStore((s) => s.tree);
   const selectedId = useViewerStore((s) => s.selectedId);
   const selectElement = useViewerStore((s) => s.selectElement);
@@ -174,6 +185,8 @@ export function HierarchyPanel({ onHide, onVisibilityChange, onDelete, onRename 
               onVisibilityChange={onVisibilityChange}
               onDelete={onDelete}
               onRename={onRename}
+              getMaterialState={getMaterialState}
+              onMaterialChange={onMaterialChange}
               registerRef={(el) => {
                 if (el) rowRefs.current.set(id, el);
                 else rowRefs.current.delete(id);
@@ -197,6 +210,8 @@ export function HierarchyRow({
   onVisibilityChange,
   onDelete,
   onRename,
+  getMaterialState,
+  onMaterialChange,
   registerRef,
   editing = false,
 }: {
@@ -210,6 +225,8 @@ export function HierarchyRow({
   onVisibilityChange?: (id: string, visible: boolean) => void;
   onDelete?: (id: string) => void;
   onRename?: (id: string, name: string) => void;
+  getMaterialState?: (id: string) => MaterialState | null;
+  onMaterialChange?: (id: string, prop: MaterialProp, value: number | string) => void;
   registerRef: (el: HTMLDivElement | null) => void;
   editing?: boolean;
 }) {
@@ -329,6 +346,14 @@ export function HierarchyRow({
           </span>
         )}
         <span style={rowActions}>
+          {node.hasMaterial && getMaterialState && onMaterialChange && (
+            <MaterialEditorPopover
+              nodeId={node.id}
+              nodeName={node.name}
+              getState={getMaterialState}
+              onChange={onMaterialChange}
+            />
+          )}
           {(onVisibilityChange || onHide) && (
             <button
               type="button"
