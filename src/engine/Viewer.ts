@@ -27,10 +27,14 @@ import {
   TransformCommand,
   readWorldTransform,
   isMeaningfulTransform,
+  readMaterialSnapshot,
+  materialSnapshotsEqual,
+  MaterialCommand,
   type TransformState,
   type TransformEntry,
+  type MaterialSnapshot,
 } from "./history/commands";
-import type { MaterialState, MaterialProp } from "./materialEditing";
+import type { MaterialState, MaterialProp, EditableMaterial } from "./materialEditing";
 import { SelectionManager } from "./SelectionManager";
 import { GizmoController } from "./GizmoController";
 import { EnvironmentController } from "./Environment";
@@ -66,6 +70,7 @@ export class Viewer {
   private isolateMode = false;
   private readonly history = new History(DEFAULT_HISTORY_LIMIT, (state) => this.onHistory?.(state));
   private transformBefore: { mesh: AbstractMesh; before: TransformState }[] | null = null;
+  private pendingMaterial: { id: string; material: EditableMaterial; before: MaterialSnapshot } | null = null;
   private readonly environment: EnvironmentController;
   /** Set by the app to receive the logical tree after each load (or null on reset). */
   onTree?: (tree: LogicalTree | null) => void;
@@ -352,6 +357,28 @@ export class Viewer {
     this.onSceneEdit?.();
   }
 
+  /** Start a material edit session: snapshot the material so the popover's live
+   *  edits can be grouped into one undo step on commit. */
+  beginMaterialEdit(id: string): void {
+    const material = this.logical?.meshForId(id)?.material;
+    if (!material || !isEditableMaterial(material)) {
+      this.pendingMaterial = null;
+      return;
+    }
+    this.pendingMaterial = { id, material, before: readMaterialSnapshot(material) };
+  }
+
+  /** End a material edit session: if anything changed, push one MaterialCommand. */
+  commitMaterialEdit(id: string): void {
+    const pending = this.pendingMaterial;
+    this.pendingMaterial = null;
+    if (!pending || pending.id !== id) return;
+    const after = readMaterialSnapshot(pending.material);
+    if (materialSnapshotsEqual(pending.before, after)) return;
+    const label = `Edit material of ${this.nodeLabel(pending.id)}`;
+    this.history.push(new MaterialCommand(pending.material, pending.before, after, [pending.id], label));
+  }
+
   /** Delete hierarchy nodes and descendants; returns the removed ids. */
   deleteSubtrees(ids: string[]): string[] {
     if (!this.logical) return [];
@@ -370,6 +397,7 @@ export class Viewer {
   private disposeSelection(): void {
     this.exitIsolateMode();
     this.selectedIds = [];
+    this.pendingMaterial = null;
     this.transformBefore = null;
     this.gizmo?.dispose();
     this.gizmo = null;

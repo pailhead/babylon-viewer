@@ -62,6 +62,11 @@ describe("Viewer environment API", () => {
     expect(typeof Viewer.prototype.undo).toBe("function");
     expect(typeof Viewer.prototype.redo).toBe("function");
   });
+
+  it("exposes material edit session methods for undoable material edits", () => {
+    expect(typeof Viewer.prototype.beginMaterialEdit).toBe("function");
+    expect(typeof Viewer.prototype.commitMaterialEdit).toBe("function");
+  });
 });
 
 describe("Viewer material API", () => {
