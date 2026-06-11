@@ -145,33 +145,6 @@ describe("LogicalScene", () => {
     engine.dispose();
   });
 
-  it("deletes a subtree and prunes parent/root references", () => {
-    const engine = new NullEngine();
-    const scene = new Scene(engine);
-    const storey = new TransformNode("storey", scene);
-    const wall = CreateBox("wall", { size: 1 }, scene);
-    const opening = CreateBox("opening", { size: 1 }, scene);
-    tag(storey, "GID-STOREY", "IfcBuildingStorey", "Storey");
-    tag(wall, "GID-WALL", "IfcWall", "Wall");
-    tag(opening, "GID-OPENING", "IfcOpeningElement", "Opening");
-    wall.parent = storey;
-    opening.parent = wall;
-
-    const logical = LogicalScene.fromRoots([storey]);
-
-    const deleted = logical.deleteSubtrees(["GID-WALL"]);
-
-    expect(deleted).toEqual(["GID-WALL", "GID-OPENING"]);
-    expect(logical.tree.rootIds).toEqual(["GID-STOREY"]);
-    expect(logical.tree.nodes["GID-STOREY"].childIds).toEqual([]);
-    expect(logical.tree.nodes["GID-WALL"]).toBeUndefined();
-    expect(logical.tree.nodes["GID-OPENING"]).toBeUndefined();
-    expect(wall.isDisposed()).toBe(true);
-    expect(opening.isDisposed()).toBe(true);
-
-    engine.dispose();
-  });
-
   it("falls back to node-<uniqueId> and node.name when extras are absent", () => {
     const engine = new NullEngine();
     const scene = new Scene(engine);
@@ -276,6 +249,114 @@ describe("LogicalScene", () => {
 
     expect(assembly.isVisible).toBe(true);
     expect(bolt.isVisible).toBe(true);
+
+    engine.dispose();
+  });
+
+  it("detaches a subtree without disposing, then restores it at its original index", () => {
+    const engine = new NullEngine();
+    const scene = new Scene(engine);
+    const storey = new TransformNode("storey", scene);
+    const wallA = CreateBox("wallA", { size: 1 }, scene);
+    const wallB = CreateBox("wallB", { size: 1 }, scene);
+    const opening = CreateBox("opening", { size: 1 }, scene);
+    tag(storey, "GID-STOREY", "IfcBuildingStorey", "Storey");
+    tag(wallA, "GID-WALLA", "IfcWall", "WallA");
+    tag(wallB, "GID-WALLB", "IfcWall", "WallB");
+    tag(opening, "GID-OPENING", "IfcOpeningElement", "Opening");
+    wallA.parent = storey;
+    wallB.parent = storey;
+    opening.parent = wallB;
+
+    const logical = LogicalScene.fromRoots([storey]);
+
+    const record = logical.detachSubtrees(["GID-WALLB"]);
+    expect(record).not.toBeNull();
+    // Removed from the tree...
+    expect(logical.tree.nodes["GID-WALLB"]).toBeUndefined();
+    expect(logical.tree.nodes["GID-OPENING"]).toBeUndefined();
+    expect(logical.tree.nodes["GID-STOREY"].childIds).toEqual(["GID-WALLA"]);
+    // ...but NOT disposed, and detached + hidden.
+    expect(wallB.isDisposed()).toBe(false);
+    expect(opening.isDisposed()).toBe(false);
+    expect(wallB.isEnabled()).toBe(false);
+    expect(wallB.parent).toBeNull();
+
+    logical.restoreSubtrees(record!);
+    // Back in the tree at the original child index (after WallA).
+    expect(logical.tree.nodes["GID-STOREY"].childIds).toEqual(["GID-WALLA", "GID-WALLB"]);
+    expect(logical.tree.nodes["GID-WALLB"]).toBeDefined();
+    expect(logical.tree.nodes["GID-OPENING"].parentId).toBe("GID-WALLB");
+    expect(wallB.parent).toBe(storey);
+    expect(logical.meshForId("GID-WALLB")).toBe(wallB);
+    expect(wallB.isEnabled()).toBe(true);
+
+    engine.dispose();
+  });
+
+  it("disposes retained nodes only when disposeRemoved is called", () => {
+    const engine = new NullEngine();
+    const scene = new Scene(engine);
+    const storey = new TransformNode("storey", scene);
+    const wall = CreateBox("wall", { size: 1 }, scene);
+    tag(storey, "GID-STOREY", "IfcBuildingStorey", "Storey");
+    tag(wall, "GID-WALL", "IfcWall", "Wall");
+    wall.parent = storey;
+
+    const logical = LogicalScene.fromRoots([storey]);
+    const record = logical.detachSubtrees(["GID-WALL"])!;
+    expect(wall.isDisposed()).toBe(false);
+
+    logical.disposeRemoved(record);
+    expect(wall.isDisposed()).toBe(true);
+
+    engine.dispose();
+  });
+
+  it("restores a detached root at its original root index", () => {
+    const engine = new NullEngine();
+    const scene = new Scene(engine);
+    const a = CreateBox("a", { size: 1 }, scene);
+    const b = CreateBox("b", { size: 1 }, scene);
+    const c = CreateBox("c", { size: 1 }, scene);
+    tag(a, "GID-A", "IfcWall", "A");
+    tag(b, "GID-B", "IfcWall", "B");
+    tag(c, "GID-C", "IfcWall", "C");
+
+    const logical = LogicalScene.fromRoots([a, b, c]);
+    expect(logical.tree.rootIds).toEqual(["GID-A", "GID-B", "GID-C"]);
+
+    const record = logical.detachSubtrees(["GID-B"])!;
+    expect(logical.tree.rootIds).toEqual(["GID-A", "GID-C"]);
+
+    logical.restoreSubtrees(record);
+    expect(logical.tree.rootIds).toEqual(["GID-A", "GID-B", "GID-C"]);
+
+    engine.dispose();
+  });
+
+  it("restores a mesh deleted then undone during isolation (not left stuck hidden)", () => {
+    const engine = new NullEngine();
+    const scene = new Scene(engine);
+    const storey = new TransformNode("storey", scene);
+    const wall = CreateBox("wall", { size: 1 }, scene);
+    const slab = CreateBox("slab", { size: 1 }, scene);
+    tag(storey, "GID-STOREY", "IfcBuildingStorey", "Storey");
+    tag(wall, "GID-WALL", "IfcWall", "Wall");
+    tag(slab, "GID-SLAB", "IfcSlab", "Slab");
+    wall.parent = storey;
+    slab.parent = storey;
+    const logical = LogicalScene.fromRoots([storey]);
+
+    logical.setIsolatedSubtrees(["GID-WALL"]);
+    expect(slab.isVisible).toBe(false); // hidden by isolation
+
+    const record = logical.detachSubtrees(["GID-SLAB"])!;
+    logical.restoreSubtrees(record);
+    logical.clearIsolation();
+
+    expect(slab.isVisible).toBe(true); // restored, not stuck hidden
+    expect(wall.isVisible).toBe(true);
 
     engine.dispose();
   });

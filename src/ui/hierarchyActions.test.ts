@@ -35,10 +35,10 @@ const tree: LogicalTree = {
 describe("hierarchy action helpers", () => {
   it("builds single and multi-delete confirmation copy", () => {
     expect(deleteConfirmationMessage(tree, ["wall"])).toBe(
-      'Delete "Wall" and its descendants? This cannot be undone.',
+      'Delete "Wall" and its descendants?',
     );
     expect(deleteConfirmationMessage(tree, ["wall", "slab"])).toBe(
-      "Delete 2 selected hierarchy items and their descendants? This cannot be undone.",
+      "Delete 2 selected hierarchy items and their descendants?",
     );
   });
 
@@ -49,7 +49,7 @@ describe("hierarchy action helpers", () => {
     expect(confirm).not.toHaveBeenCalled();
 
     expect(confirmHierarchyDelete(confirm, tree, ["wall"])).toBe(true);
-    expect(confirm).toHaveBeenCalledWith('Delete "Wall" and its descendants? This cannot be undone.');
+    expect(confirm).toHaveBeenCalledWith('Delete "Wall" and its descendants?');
   });
 
   it("detects editable keyboard targets", () => {

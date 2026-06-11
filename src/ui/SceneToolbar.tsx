@@ -24,6 +24,8 @@ export function SceneToolbar({
   onEnvironmentIntensity,
   onEnvironmentMap,
   onSave,
+  onUndo = () => {},
+  onRedo = () => {},
 }: {
   onUpload: (files: readonly File[]) => void;
   onPick: (id: ModelId) => void;
@@ -34,12 +36,18 @@ export function SceneToolbar({
   onEnvironmentIntensity: (amount: number) => void;
   onEnvironmentMap: (id: EnvMapId) => void;
   onSave: () => void;
+  onUndo?: () => void;
+  onRedo?: () => void;
 }) {
   const status = useViewerStore((s) => s.status);
   const wireframeMode = useViewerStore((s) => s.wireframeMode);
   const environmentVisible = useViewerStore((s) => s.environmentVisible);
   const hasUnsavedChanges = useViewerStore((s) => s.hasUnsavedChanges);
   const saveInProgress = useViewerStore((s) => s.saveInProgress);
+  const canUndo = useViewerStore((s) => s.canUndo);
+  const canRedo = useViewerStore((s) => s.canRedo);
+  const undoLabel = useViewerStore((s) => s.undoLabel);
+  const redoLabel = useViewerStore((s) => s.redoLabel);
   const fileRef = useRef<HTMLInputElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const [openPanel, setOpenPanel] = useState<string | null>(null);
@@ -96,6 +104,14 @@ export function SceneToolbar({
         saveInProgress={saveInProgress}
         onSave={onSave}
       />
+      <HistoryToolButtons
+        canUndo={canUndo}
+        canRedo={canRedo}
+        undoLabel={undoLabel}
+        redoLabel={redoLabel}
+        onUndo={onUndo}
+        onRedo={onRedo}
+      />
       <ToolButton
         label="Environment skybox  ·  right-click for maps and blur"
         active={environmentVisible}
@@ -151,6 +167,41 @@ export function SaveToolButton({
     <ToolButton label={label} disabled={disabled} onClick={onSave}>
       {icons.save}
     </ToolButton>
+  );
+}
+
+export function HistoryToolButtons({
+  canUndo,
+  canRedo,
+  undoLabel,
+  redoLabel,
+  onUndo,
+  onRedo,
+}: {
+  canUndo: boolean;
+  canRedo: boolean;
+  undoLabel: string | null;
+  redoLabel: string | null;
+  onUndo: () => void;
+  onRedo: () => void;
+}) {
+  return (
+    <>
+      <ToolButton
+        label={canUndo ? `Undo ${undoLabel ?? ""}`.trim() : "Nothing to undo"}
+        disabled={!canUndo}
+        onClick={onUndo}
+      >
+        {icons.undo}
+      </ToolButton>
+      <ToolButton
+        label={canRedo ? `Redo ${redoLabel ?? ""}`.trim() : "Nothing to redo"}
+        disabled={!canRedo}
+        onClick={onRedo}
+      >
+        {icons.redo}
+      </ToolButton>
+    </>
   );
 }
 
@@ -451,6 +502,18 @@ const icons = {
       <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
       <path d="M17 21v-8H7v8" />
       <path d="M7 3v5h8" />
+    </>
+  ),
+  undo: svg(
+    <>
+      <path d="M9 14L4 9l5-5" />
+      <path d="M4 9h11a5 5 0 0 1 0 10h-3" />
+    </>
+  ),
+  redo: svg(
+    <>
+      <path d="M15 14l5-5-5-5" />
+      <path d="M20 9H9a5 5 0 0 0 0 10h3" />
     </>
   ),
 } as const;

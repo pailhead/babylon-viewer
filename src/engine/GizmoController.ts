@@ -15,8 +15,10 @@ export interface GizmoHooks {
   releaseAfterEdit: (mesh: AbstractMesh) => void;
   /** Esc pressed — owner should clear the selection. */
   onClear: () => void;
-  /** Fired when a gizmo drag finishes and the selected meshes have changed transform. */
-  onEdit?: () => void;
+  /** Fired when a gizmo drag finishes; receives the meshes that may have moved. */
+  onEdit?: (meshes: AbstractMesh[]) => void;
+  /** Fired when a gizmo drag begins; receives the meshes about to move. */
+  onEditStart?: (meshes: AbstractMesh[]) => void;
 }
 
 /** Owns a Babylon GizmoManager plus a temporary pivot TransformNode. On each
@@ -30,7 +32,7 @@ export class GizmoController {
   private attached: { mesh: AbstractMesh; parent: Node | null }[] = [];
   private mode: Mode = "translate";
   private readonly onKey: (e: KeyboardEvent) => void;
-  private readonly observedDragEndGizmos = new WeakSet<object>();
+  private readonly observedDragGizmos = new WeakSet<object>();
 
   constructor(
     private readonly scene: Scene,
@@ -93,21 +95,27 @@ export class GizmoController {
     if (this.manager.gizmos.positionGizmo) {
       this.manager.gizmos.positionGizmo.planarGizmoEnabled = true;
     }
-    this.observeDragEnds();
+    this.observeDrags();
     // Re-assert attachment so the freshly enabled gizmo binds to the pivot.
     if (this.pivot) this.manager.attachToNode(this.pivot);
   }
 
-  private observeDragEnds(): void {
+  private observeDrags(): void {
     for (const gizmo of [
       this.manager.gizmos.positionGizmo,
       this.manager.gizmos.rotationGizmo,
       this.manager.gizmos.scaleGizmo,
     ]) {
-      if (!gizmo || this.observedDragEndGizmos.has(gizmo)) continue;
-      gizmo.onDragEndObservable.add(() => this.hooks.onEdit?.());
-      this.observedDragEndGizmos.add(gizmo);
+      if (!gizmo || this.observedDragGizmos.has(gizmo)) continue;
+      gizmo.onDragStartObservable.add(() => this.hooks.onEditStart?.(this.attachedMeshes()));
+      gizmo.onDragEndObservable.add(() => this.hooks.onEdit?.(this.attachedMeshes()));
+      this.observedDragGizmos.add(gizmo);
     }
+  }
+
+  /** Live, non-disposed meshes currently reparented under the pivot. */
+  private attachedMeshes(): AbstractMesh[] {
+    return this.attached.map((a) => a.mesh).filter((m) => !m.isDisposed());
   }
 
   private handleKey(e: KeyboardEvent): void {

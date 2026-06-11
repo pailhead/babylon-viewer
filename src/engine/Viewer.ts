@@ -20,7 +20,21 @@ import { setMeshesFrozen } from "./optimize/staticFreeze";
 import type { InstancingStats } from "../state/store";
 import { LogicalScene } from "./LogicalScene";
 import { isEditableMaterial, readMaterialState, applyMaterialProperty, TEXTURE_SLOTS } from "./materialEditing";
-import type { MaterialState, MaterialProp, MaterialTextureSlot, TextureChoice } from "./materialEditing";
+import { History, DEFAULT_HISTORY_LIMIT, type Command, type HistoryState } from "./history/History";
+import {
+  VisibilityCommand,
+  DeleteCommand,
+  TransformCommand,
+  readWorldTransform,
+  isMeaningfulTransform,
+  readMaterialSnapshot,
+  materialSnapshotsEqual,
+  MaterialCommand,
+  type TransformState,
+  type TransformEntry,
+  type MaterialSnapshot,
+} from "./history/commands";
+import type { MaterialState, MaterialProp, MaterialTextureSlot, TextureChoice, EditableMaterial } from "./materialEditing";
 import type { BaseTexture } from "@babylonjs/core/Materials/Textures/baseTexture";
 import { SelectionManager } from "./SelectionManager";
 import { GizmoController } from "./GizmoController";
@@ -79,6 +93,9 @@ export class Viewer {
   private gizmo: GizmoController | null = null;
   private selectedIds: string[] = [];
   private isolateMode = false;
+  private readonly history = new History(DEFAULT_HISTORY_LIMIT, (state) => this.onHistory?.(state));
+  private transformBefore: { mesh: AbstractMesh; before: TransformState }[] | null = null;
+  private pendingMaterial: { id: string; material: EditableMaterial; before: MaterialSnapshot } | null = null;
   private readonly environment: EnvironmentController;
   private readonly transmission: TransmissionBackdrop;
   /** Set by the app to receive the logical tree after each load (or null on reset). */
@@ -89,6 +106,10 @@ export class Viewer {
   onClearSelection?: () => void;
   /** Set by the app; fired when the user mutates exported model data. */
   onSceneEdit?: () => void;
+  /** Set by the app to receive history button state after every edit/undo/redo. */
+  onHistory?: (state: HistoryState) => void;
+  /** Set by the app; fired on undo/redo with the ids to (re)select. */
+  onSelectionChange?: (ids: string[]) => void;
 
   constructor(canvas: HTMLCanvasElement) {
     this.engine = new Engine(canvas, true, { preserveDrawingBuffer: true, stencil: true });
@@ -145,8 +166,10 @@ export class Viewer {
       holdForEdit: (m) => this.holdForEdit(m),
       releaseAfterEdit: (m) => this.releaseAfterEdit(m),
       onClear: () => this.onClearSelection?.(),
-      onEdit: () => this.onSceneEdit?.(),
+      onEditStart: (meshes) => this.beginTransform(meshes),
+      onEdit: () => this.commitTransform(),
     });
+    this.history.clear();
     this.onTree?.(this.logical.snapshotTree());
   }
 
@@ -235,6 +258,66 @@ export class Viewer {
     this.gizmo?.setSelection(ids);
   }
 
+  /** Revert the most recent edit, re-selecting the nodes it affected. */
+  undo(): void {
+    this.setSelection([]); // detach the gizmo pivot before mutating transforms
+    this.pendingMaterial = null;
+    const command = this.history.undo();
+    if (!command) return;
+    this.afterHistoryApply(command);
+  }
+
+  /** Re-apply the most recently undone edit. */
+  redo(): void {
+    this.setSelection([]);
+    this.pendingMaterial = null;
+    const command = this.history.redo();
+    if (!command) return;
+    this.afterHistoryApply(command);
+  }
+
+  private afterHistoryApply(command: Command): void {
+    if (this.logical) this.onTree?.(this.logical.snapshotTree());
+    const present = (command.affectedIds ?? []).filter((id) => this.logical?.tree.nodes[id]);
+    this.onSelectionChange?.(present);
+    this.onSceneEdit?.();
+  }
+
+  /** Snapshot world transforms when a gizmo drag starts. */
+  private beginTransform(meshes: AbstractMesh[]): void {
+    this.transformBefore = meshes.map((mesh) => ({ mesh, before: readWorldTransform(mesh) }));
+  }
+
+  /** On drag end, record a TransformCommand if anything actually moved. */
+  private commitTransform(): void {
+    const before = this.transformBefore;
+    this.transformBefore = null;
+    if (!before || !this.logical) return;
+    const entries: TransformEntry[] = before
+      .filter((b) => !b.mesh.isDisposed())
+      .map((b) => ({ mesh: b.mesh, before: b.before, after: readWorldTransform(b.mesh) }));
+    if (entries.length === 0 || !isMeaningfulTransform(entries)) return;
+
+    const affectedIds = entries
+      .map((entry) => this.logical!.idForMesh(entry.mesh))
+      .filter((id): id is string => id !== null);
+    const label = `Move ${entries.length} object${entries.length === 1 ? "" : "s"}`;
+    this.history.push(
+      new TransformCommand(
+        entries,
+        (mesh) => this.holdForEdit(mesh),
+        (mesh) => this.releaseAfterEdit(mesh),
+        label,
+        affectedIds,
+      ),
+    );
+    this.onSceneEdit?.();
+  }
+
+  private nodeLabel(id: string): string {
+    return this.logical?.tree.nodes[id]?.name ?? id;
+  }
+
   /** Temporarily show only the selected subtree snapshot. Returns true when isolation starts. */
   enterIsolateMode(ids: string[]): boolean {
     if (!this.logical || ids.length === 0) return false;
@@ -268,9 +351,10 @@ export class Viewer {
       const hidden = new Set(affected);
       this.setSelection(this.selectedIds.filter((selectedId) => !hidden.has(selectedId)));
     }
-    const changedIds = this.logical.setSubtreeVisible(id, visible);
+    const label = `${visible ? "Show" : "Hide"} ${this.nodeLabel(id)}`;
+    this.history.execute(new VisibilityCommand(this.logical, id, visible, label));
     this.onTree?.(this.logical.snapshotTree());
-    return changedIds;
+    return affected;
   }
 
   /** Rename one hierarchy node; returns false for unknown ids or no loaded model. */
@@ -331,6 +415,28 @@ export class Viewer {
     this.onSceneEdit?.();
   }
 
+  /** Start a material edit session: snapshot the material so the popover's live
+   *  edits can be grouped into one undo step on commit. */
+  beginMaterialEdit(id: string): void {
+    const material = this.logical?.meshForId(id)?.material;
+    if (!material || !isEditableMaterial(material)) {
+      this.pendingMaterial = null;
+      return;
+    }
+    this.pendingMaterial = { id, material, before: readMaterialSnapshot(material) };
+  }
+
+  /** End a material edit session: if anything changed, push one MaterialCommand. */
+  commitMaterialEdit(id: string): void {
+    const pending = this.pendingMaterial;
+    this.pendingMaterial = null;
+    if (!pending || pending.id !== id) return;
+    const after = readMaterialSnapshot(pending.material);
+    if (materialSnapshotsEqual(pending.before, after)) return;
+    const label = `Edit material of ${this.nodeLabel(pending.id)}`;
+    this.history.push(new MaterialCommand(pending.material, pending.before, after, [pending.id], label));
+  }
+
   /** Delete hierarchy nodes and descendants; returns the removed ids. */
   deleteSubtrees(ids: string[]): string[] {
     if (!this.logical) return [];
@@ -340,14 +446,17 @@ export class Viewer {
     }
     if (affected.size === 0) return [];
     this.setSelection(this.selectedIds.filter((selectedId) => !affected.has(selectedId)));
-    const deletedIds = this.logical.deleteSubtrees(ids);
+    const label = ids.length === 1 ? `Delete ${this.nodeLabel(ids[0])}` : `Delete ${ids.length} items`;
+    this.history.execute(new DeleteCommand(this.logical, ids, label));
     this.onTree?.(this.logical.snapshotTree());
-    return deletedIds;
+    return [...affected];
   }
 
   private disposeSelection(): void {
     this.exitIsolateMode();
     this.selectedIds = [];
+    this.pendingMaterial = null;
+    this.transformBefore = null;
     this.gizmo?.dispose();
     this.gizmo = null;
     this.selection?.dispose();
@@ -401,6 +510,7 @@ export class Viewer {
   }
 
   dispose(): void {
+    this.history.clear();
     this.stopCameraControls();
     this.stopPanningScale();
     this.disposeSelection();

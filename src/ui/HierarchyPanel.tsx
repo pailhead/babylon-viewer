@@ -107,6 +107,8 @@ interface HierarchyPanelProps {
   onMaterialChange?: (id: string, prop: MaterialProp, value: number | string) => void;
   listTextures?: () => TextureChoice[];
   onTextureChange?: (id: string, slot: MaterialTextureSlot, textureId: string | null) => void;
+  onMaterialEditBegin?: (id: string) => void;
+  onMaterialEditCommit?: (id: string) => void;
 }
 
 export function HierarchyPanel({
@@ -118,6 +120,8 @@ export function HierarchyPanel({
   onMaterialChange,
   listTextures,
   onTextureChange,
+  onMaterialEditBegin,
+  onMaterialEditCommit,
 }: HierarchyPanelProps = {}) {
   const tree = useViewerStore((s) => s.tree);
   const selectedId = useViewerStore((s) => s.selectedId);
@@ -193,6 +197,8 @@ export function HierarchyPanel({
               onMaterialChange={onMaterialChange}
               listTextures={listTextures}
               onTextureChange={onTextureChange}
+              onMaterialEditBegin={onMaterialEditBegin}
+              onMaterialEditCommit={onMaterialEditCommit}
               registerRef={(el) => {
                 if (el) rowRefs.current.set(id, el);
                 else rowRefs.current.delete(id);
@@ -220,6 +226,8 @@ export function HierarchyRow({
   onMaterialChange,
   listTextures,
   onTextureChange,
+  onMaterialEditBegin,
+  onMaterialEditCommit,
   registerRef,
   editing = false,
 }: {
@@ -237,6 +245,8 @@ export function HierarchyRow({
   onMaterialChange?: (id: string, prop: MaterialProp, value: number | string) => void;
   listTextures?: () => TextureChoice[];
   onTextureChange?: (id: string, slot: MaterialTextureSlot, textureId: string | null) => void;
+  onMaterialEditBegin?: (id: string) => void;
+  onMaterialEditCommit?: (id: string) => void;
   registerRef: (el: HTMLDivElement | null) => void;
   editing?: boolean;
 }) {
@@ -364,6 +374,8 @@ export function HierarchyRow({
               onChange={onMaterialChange}
               listTextures={listTextures}
               onTextureChange={onTextureChange}
+              onEditBegin={onMaterialEditBegin}
+              onEditCommit={onMaterialEditCommit}
             />
           )}
           {(onVisibilityChange || onHide) && (

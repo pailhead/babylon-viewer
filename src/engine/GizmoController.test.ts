@@ -139,4 +139,32 @@ describe("GizmoController", () => {
     gc.dispose();
     engine.dispose();
   });
+
+  it("reports the attached meshes on drag start and drag end", () => {
+    const engine = new NullEngine();
+    const scene = new Scene(engine);
+    const a = CreateBox("a", { size: 1 }, scene);
+    tag(a, "GID-A");
+    const logical = LogicalScene.fromRoots([a]);
+
+    const starts: AbstractMesh[][] = [];
+    const ends: AbstractMesh[][] = [];
+    const gc = new GizmoController(scene, logical, {
+      holdForEdit: () => {},
+      releaseAfterEdit: () => {},
+      onClear: () => {},
+      onEditStart: (meshes) => starts.push(meshes),
+      onEdit: (meshes) => ends.push(meshes),
+    } as any);
+
+    gc.setSelection(["GID-A"]);
+    (gc as any).manager.gizmos.positionGizmo.onDragStartObservable.notifyObservers({});
+    (gc as any).manager.gizmos.positionGizmo.onDragEndObservable.notifyObservers({});
+
+    expect(starts[0]).toContain(a);
+    expect(ends[0]).toContain(a);
+
+    gc.dispose();
+    engine.dispose();
+  });
 });

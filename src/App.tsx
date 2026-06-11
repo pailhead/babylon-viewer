@@ -11,6 +11,7 @@ import {
   isEditableTarget,
 } from "./ui/hierarchyActions";
 import { isIsolateShortcut } from "./ui/isolateActions";
+import { isUndoShortcut, isRedoShortcut } from "./ui/historyShortcuts";
 import { useViewerStore, type ModelId, type WireframeMode } from "./state/store";
 import { DEFAULT_ENV_MAP_ID, ENV_MAP_URLS, MODEL_URLS, type EnvMapId } from "./assets";
 import type { Viewer } from "./engine/Viewer";
@@ -76,9 +77,25 @@ export function App() {
     viewerRef.current?.setMaterialTexture(id, slot, textureId);
   }
 
+  function handleMaterialEditBegin(id: string) {
+    viewerRef.current?.beginMaterialEdit(id);
+  }
+
+  function handleMaterialEditCommit(id: string) {
+    viewerRef.current?.commitMaterialEdit(id);
+  }
+
   function handleExitIsolateMode() {
     viewerRef.current?.exitIsolateMode();
     useViewerStore.getState().setIsolateMode(false);
+  }
+
+  function handleUndo() {
+    viewerRef.current?.undo();
+  }
+
+  function handleRedo() {
+    viewerRef.current?.redo();
   }
 
   useEffect(() => {
@@ -94,6 +111,17 @@ export function App() {
           return;
         }
         if (viewer.enterIsolateMode(store.selectedIds)) store.setIsolateMode(true);
+        return;
+      }
+
+      if (isUndoShortcut(e)) {
+        e.preventDefault();
+        viewerRef.current?.undo();
+        return;
+      }
+      if (isRedoShortcut(e)) {
+        e.preventDefault();
+        viewerRef.current?.redo();
         return;
       }
 
@@ -214,6 +242,8 @@ export function App() {
         onMaterialChange={handleMaterialChange}
         listTextures={() => viewerRef.current?.listTextures() ?? []}
         onTextureChange={handleMaterialTexture}
+        onMaterialEditBegin={handleMaterialEditBegin}
+        onMaterialEditCommit={handleMaterialEditCommit}
       />
       <SceneToolbar
         onUpload={handleUpload}
@@ -225,6 +255,8 @@ export function App() {
         onEnvironmentIntensity={handleEnvironmentIntensity}
         onEnvironmentMap={handleEnvironmentMap}
         onSave={handleSave}
+        onUndo={handleUndo}
+        onRedo={handleRedo}
       />
       <ViewportCanvas
         onReady={(v) => {
@@ -243,6 +275,8 @@ export function App() {
           };
           v.onClearSelection = () => useViewerStore.getState().clearSelection();
           v.onSceneEdit = () => useViewerStore.getState().markUnsavedChanges();
+          v.onHistory = (s) => useViewerStore.getState().setHistory(s);
+          v.onSelectionChange = (ids) => useViewerStore.getState().setSelectedIds(ids);
           const { envMapId } = useViewerStore.getState();
           if (envMapId !== DEFAULT_ENV_MAP_ID) {
             const store = useViewerStore.getState();

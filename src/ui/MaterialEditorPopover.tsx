@@ -13,6 +13,8 @@ export function MaterialEditorPopover({
   onChange,
   listTextures,
   onTextureChange,
+  onEditBegin,
+  onEditCommit,
 }: {
   nodeId: string;
   nodeName: string;
@@ -20,13 +22,22 @@ export function MaterialEditorPopover({
   onChange: (id: string, prop: MaterialProp, value: number | string) => void;
   listTextures?: () => TextureChoice[];
   onTextureChange?: (id: string, slot: MaterialTextureSlot, textureId: string | null) => void;
+  onEditBegin?: (id: string) => void;
+  onEditCommit?: (id: string) => void;
 }) {
   const [state, setState] = useState<MaterialState | null>(null);
   const [available, setAvailable] = useState<TextureChoice[]>([]);
 
   function handleOpenChange(open: boolean) {
-    setState(open ? getState(nodeId) : null);
-    setAvailable(open && listTextures ? listTextures() : []);
+    if (open) {
+      onEditBegin?.(nodeId);
+      setState(getState(nodeId));
+      setAvailable(listTextures ? listTextures() : []);
+    } else {
+      onEditCommit?.(nodeId);
+      setState(null);
+      setAvailable([]);
+    }
   }
 
   function editTexture(slot: MaterialTextureSlot, textureId: string | null) {

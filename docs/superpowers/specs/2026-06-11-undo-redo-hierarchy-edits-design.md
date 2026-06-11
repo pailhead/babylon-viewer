@@ -99,6 +99,26 @@ Holds a `RemovedRecord` (see §5). `redo()` detaches-and-retains the subtrees;
 `undo()` restores them; `dispose()` performs the real Babylon dispose. The label is
 derived from the deleted top nodes' names.
 
+### MaterialCommand
+
+Material edits run live: the hierarchy row's material popover writes each slider/colour
+change straight to the shared Babylon material via `Viewer.setMaterialProperty` (materials
+are shared, so one edit affects every mesh using them). Undo groups a whole **popover
+session** into one step:
+
+- Opening the popover calls `Viewer.beginMaterialEdit(id)` — snapshot the five editable
+  PBR value props (base colour, metallic, roughness, emissive, alpha) into a pending
+  record. Closing calls `Viewer.commitMaterialEdit(id)`.
+- `commitMaterialEdit` reads the after-snapshot and, if it differs, pushes one
+  `MaterialCommand(material, before, after)`. `undo`/`redo` re-apply the before/after
+  snapshot through `applyMaterialProperty`.
+- `MaterialCommand` operates on the Babylon-free `EditableMaterial` structural type, so it
+  is unit-tested with plain objects (like `materialEditing.test.ts`).
+
+Texture *assignment* is not wired yet (only the slot types exist), so material undo covers
+the five PBR value props; a texture command extends the same snapshot when the texture
+setter lands.
+
 ## 5. Delete strategy: soft-delete + retain
 
 Today `LogicalScene.deleteSubtrees` calls `node.dispose()` on the top Babylon nodes —
@@ -173,10 +193,11 @@ Each command exposes the ids it affects so step 4 can re-select them.
 - **Rename** — `Viewer.renameNode` and `LogicalScene.renameNode` already exist. A
   `RenameCommand { id, before, after }` calls `renameNode` in each direction. It
   registers the day the inline-rename UI is wired; no engine change.
-- **Material** — when Phase 3 adds a material editor, a `MaterialCommand` captures the
-  before/after of the edited property and replays it through the material entry point.
+Rename implements the same `Command` interface, confirming the abstraction holds.
 
-Both implement the same `Command` interface, confirming the abstraction holds.
+(Material editing has since landed and is now in scope — see §4 MaterialCommand. Texture
+assignment remains future: it has no setter at this baseline, and a texture command will
+extend the material snapshot when it does.)
 
 ## 9. Testing
 
@@ -193,6 +214,8 @@ gizmo already guards for the missing window):
   without disposing; `restoreSubtrees` re-inserts at the original index and re-attaches
   Babylon nodes; `disposeRemoved` disposes; a restored tree equals the pre-delete
   snapshot.
+- `MaterialCommand`: `readMaterialSnapshot` + `undo∘redo` restore the five PBR props on a
+  plain `EditableMaterial`; `materialSnapshotsEqual` detects a no-op session.
 - `Viewer`: `undo`/`redo` clear then re-select, emit `onTree` and `onHistory`. The
   existing `Viewer.test.ts` is the integration seam.
 
@@ -201,7 +224,8 @@ gizmo already guards for the missing window):
 - No collaboration / CRDT / cross-session sync.
 - No persistence of history across model reloads (history resets on load).
 - No undo of selection or camera changes.
-- No rename or material editing built here — only the command interface that admits
-  them.
+- No rename built here — only the command interface that admits it.
+- No texture-assignment undo yet (the texture setter does not exist at this baseline);
+  material undo covers the five PBR value props and is designed to extend.
 - No change to the delete confirmation dialog; it stays for now and may be revisited
   once delete is reversible.

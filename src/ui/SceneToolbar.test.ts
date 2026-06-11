@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { Provider as TooltipProvider } from "@radix-ui/react-tooltip";
 import { describe, expect, it, vi } from "vitest";
 import { MODEL_LABELS } from "../assets";
-import { EnvironmentPanel, ModelPresetRows, SaveToolButton, SceneToolbar } from "./SceneToolbar";
+import { EnvironmentPanel, ModelPresetRows, SaveToolButton, SceneToolbar, HistoryToolButtons } from "./SceneToolbar";
 
 describe("ModelPresetRows", () => {
   it("renders the four preset models as rows and marks the current model", () => {
@@ -62,6 +62,36 @@ describe("SceneToolbar upload input", () => {
     expect(html).toContain('type="file"');
     expect(html).toContain("multiple");
     expect(html).toContain('accept=".glb,.gltf,.bin,.jpg,.jpeg,.png,.webp,.ktx2,.avif"');
+  });
+});
+
+describe("SceneToolbar history buttons", () => {
+  function buttonWithLabel(html: string, label: string) {
+    const button = html.match(/<button[^>]*>/g)?.find((tag) => tag.includes(`aria-label="${label}"`));
+    expect(button).toBeDefined();
+    return button ?? "";
+  }
+
+  function render(props: { canUndo: boolean; canRedo: boolean; undoLabel: string | null; redoLabel: string | null }) {
+    return renderToStaticMarkup(
+      createElement(
+        TooltipProvider,
+        null,
+        createElement(HistoryToolButtons, { ...props, onUndo: vi.fn(), onRedo: vi.fn() }),
+      ),
+    );
+  }
+
+  it("disables undo and redo when both stacks are empty", () => {
+    const html = render({ canUndo: false, canRedo: false, undoLabel: null, redoLabel: null });
+    expect(buttonWithLabel(html, "Nothing to undo")).toContain("disabled");
+    expect(buttonWithLabel(html, "Nothing to redo")).toContain("disabled");
+  });
+
+  it("enables undo with its label when something is undoable", () => {
+    const html = render({ canUndo: true, canRedo: false, undoLabel: "Move 1 object", redoLabel: null });
+    expect(buttonWithLabel(html, "Undo Move 1 object")).not.toContain("disabled");
+    expect(buttonWithLabel(html, "Nothing to redo")).toContain("disabled");
   });
 });
 
