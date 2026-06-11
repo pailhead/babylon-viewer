@@ -211,6 +211,16 @@ export class Viewer {
     return changedIds;
   }
 
+  /** Rename one hierarchy node; returns false for unknown ids or no loaded model. */
+  renameNode(id: string, name: string): boolean {
+    if (!this.logical) return false;
+    const renamed = this.logical.renameNode(id, name);
+    if (!renamed) return false;
+    this.onTree?.(this.logical.snapshotTree());
+    this.onSceneEdit?.();
+    return true;
+  }
+
   /** Delete hierarchy nodes and descendants; returns the removed ids. */
   deleteSubtrees(ids: string[]): string[] {
     if (!this.logical) return [];

@@ -102,6 +102,25 @@ describe("LogicalScene", () => {
     engine.dispose();
   });
 
+  it("renames a logical node and the underlying Babylon node", () => {
+    const engine = new NullEngine();
+    const scene = new Scene(engine);
+    const storey = new TransformNode("storey", scene);
+    const wall = CreateBox("wall", { size: 1 }, scene);
+    tag(storey, "GID-STOREY", "IfcBuildingStorey", "Storey");
+    tag(wall, "GID-WALL", "IfcWall", "Wall");
+    wall.parent = storey;
+
+    const logical = LogicalScene.fromRoots([storey]);
+
+    expect(logical.renameNode("GID-WALL", "Renamed Wall")).toBe(true);
+    expect(logical.tree.nodes["GID-WALL"].name).toBe("Renamed Wall");
+    expect(wall.name).toBe("Renamed Wall");
+    expect(logical.renameNode("missing", "Nope")).toBe(false);
+
+    engine.dispose();
+  });
+
   it("deletes a subtree and prunes parent/root references", () => {
     const engine = new NullEngine();
     const scene = new Scene(engine);

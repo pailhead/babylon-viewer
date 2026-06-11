@@ -76,13 +76,34 @@ const actionButton: CSSProperties = {
   cursor: "pointer",
 };
 
+const rowName: CSSProperties = {
+  overflow: "hidden",
+  textOverflow: "ellipsis",
+  minWidth: 0,
+  flex: "1 1 auto",
+};
+
+const renameInput: CSSProperties = {
+  flex: "1 1 auto",
+  minWidth: 0,
+  height: 20,
+  padding: "0 4px",
+  border: `1px solid ${theme.accentBorder}`,
+  borderRadius: 4,
+  outline: "none",
+  background: "rgba(0, 0, 0, 0.28)",
+  color: theme.text,
+  font: "inherit",
+};
+
 interface HierarchyPanelProps {
   onHide?: (id: string) => void;
   onVisibilityChange?: (id: string, visible: boolean) => void;
   onDelete?: (id: string) => void;
+  onRename?: (id: string, name: string) => void;
 }
 
-export function HierarchyPanel({ onHide, onVisibilityChange, onDelete }: HierarchyPanelProps = {}) {
+export function HierarchyPanel({ onHide, onVisibilityChange, onDelete, onRename }: HierarchyPanelProps = {}) {
   const tree = useViewerStore((s) => s.tree);
   const selectedId = useViewerStore((s) => s.selectedId);
   const selectElement = useViewerStore((s) => s.selectElement);
@@ -152,6 +173,7 @@ export function HierarchyPanel({ onHide, onVisibilityChange, onDelete }: Hierarc
               onHide={onHide}
               onVisibilityChange={onVisibilityChange}
               onDelete={onDelete}
+              onRename={onRename}
               registerRef={(el) => {
                 if (el) rowRefs.current.set(id, el);
                 else rowRefs.current.delete(id);
@@ -174,7 +196,9 @@ export function HierarchyRow({
   onHide,
   onVisibilityChange,
   onDelete,
+  onRename,
   registerRef,
+  editing = false,
 }: {
   node: ElementNode;
   depth: number;
@@ -185,17 +209,61 @@ export function HierarchyRow({
   onHide?: (id: string) => void;
   onVisibilityChange?: (id: string, visible: boolean) => void;
   onDelete?: (id: string) => void;
+  onRename?: (id: string, name: string) => void;
   registerRef: (el: HTMLDivElement | null) => void;
+  editing?: boolean;
 }) {
   const [hover, setHover] = useState(false);
+  const [editingName, setEditingName] = useState(editing);
+  const [draftName, setDraftName] = useState(node.name);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const editingRef = useRef(editing);
   const hasChildren = node.childIds.length > 0;
   const visible = node.visible !== false;
   const tip = node.ifcType ? `${node.name} · ${node.ifcType.replace(/^Ifc/, "")}` : node.name;
+
+  useEffect(() => {
+    editingRef.current = editingName;
+    if (editingName) {
+      inputRef.current?.focus();
+      inputRef.current?.select();
+    }
+  }, [editingName]);
+
+  useEffect(() => {
+    if (!editingName) setDraftName(node.name);
+  }, [editingName, node.name]);
+
+  function startRename(e: MouseEvent) {
+    if (!onRename) return;
+    e.preventDefault();
+    e.stopPropagation();
+    editingRef.current = true;
+    setDraftName(node.name);
+    setEditingName(true);
+  }
+
+  function commitRename() {
+    if (!editingRef.current) return;
+    editingRef.current = false;
+    setEditingName(false);
+    onRename?.(node.id, draftName);
+  }
+
+  function cancelRename() {
+    if (!editingRef.current) return;
+    editingRef.current = false;
+    setDraftName(node.name);
+    setEditingName(false);
+  }
+
   return (
     <Tooltip label={tip} side="right">
       <div
         ref={registerRef}
-        onClick={onSelect}
+        onClick={(e) => {
+          if (!editingName) onSelect(e);
+        }}
         onMouseEnter={() => setHover(true)}
         onMouseLeave={() => setHover(false)}
         style={{
@@ -230,7 +298,31 @@ export function HierarchyRow({
         >
           {hasChildren ? (expanded ? "▾" : "▸") : ""}
         </span>
-        <span style={{ overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 }}>{node.name}</span>
+        {editingName ? (
+          <input
+            ref={inputRef}
+            aria-label={`Rename ${node.name}`}
+            value={draftName}
+            onBlur={commitRename}
+            onChange={(e) => setDraftName(e.currentTarget.value)}
+            onClick={(e) => e.stopPropagation()}
+            onContextMenu={(e) => e.stopPropagation()}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                commitRename();
+              } else if (e.key === "Escape") {
+                e.preventDefault();
+                cancelRename();
+              }
+            }}
+            style={renameInput}
+          />
+        ) : (
+          <span onContextMenu={startRename} style={rowName}>
+            {node.name}
+          </span>
+        )}
         {node.ifcType && (
           <span style={{ color: "#6cf", marginLeft: 6, flexShrink: 0 }}>
             {node.ifcType.replace(/^Ifc/, "")}

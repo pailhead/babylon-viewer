@@ -6,6 +6,7 @@ type HideAction = (id: string) => string[];
 type VisibilityAction = (id: string, visible: boolean) => string[];
 type PruneAction = (ids: string[]) => void;
 type MarkDirtyAction = () => void;
+type RenameAction = (id: string, name: string) => boolean;
 
 export function deleteConfirmationMessage(tree: LogicalTree | null, ids: string[]): string {
   if (ids.length === 1) {
@@ -49,6 +50,20 @@ export function applyHierarchyVisibilityChange(
   if (!visible) pruneSelection(affectedIds);
   if (affectedIds.length > 0) markDirty?.();
   return affectedIds;
+}
+
+export function commitHierarchyRename(
+  renameNode: RenameAction,
+  markDirty: MarkDirtyAction,
+  id: string,
+  originalName: string,
+  draftName: string,
+): boolean {
+  const nextName = draftName.trim();
+  if (!nextName || nextName === originalName) return false;
+  const renamed = renameNode(id, nextName);
+  if (renamed) markDirty();
+  return renamed;
 }
 
 export function applyHierarchyDelete(

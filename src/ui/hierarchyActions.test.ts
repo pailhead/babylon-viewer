@@ -4,6 +4,7 @@ import {
   applyHierarchyDelete,
   applyHierarchyHide,
   applyHierarchyVisibilityChange,
+  commitHierarchyRename,
   confirmHierarchyDelete,
   deleteConfirmationMessage,
   isEditableTarget,
@@ -115,6 +116,22 @@ describe("hierarchy action helpers", () => {
     ).toEqual([]);
     expect(deleteSubtrees).not.toHaveBeenCalled();
     expect(pruneSelection).not.toHaveBeenCalled();
+    expect(markDirty).not.toHaveBeenCalled();
+  });
+
+  it("commits trimmed hierarchy renames and marks dirty only when changed", () => {
+    const rename = vi.fn(() => true);
+    const markDirty = vi.fn();
+
+    expect(commitHierarchyRename(rename, markDirty, "wall", "Wall", "  Renamed Wall  ")).toBe(true);
+    expect(rename).toHaveBeenCalledWith("wall", "Renamed Wall");
+    expect(markDirty).toHaveBeenCalledOnce();
+
+    rename.mockClear();
+    markDirty.mockClear();
+    expect(commitHierarchyRename(rename, markDirty, "wall", "Wall", " Wall ")).toBe(false);
+    expect(commitHierarchyRename(rename, markDirty, "wall", "Wall", "   ")).toBe(false);
+    expect(rename).not.toHaveBeenCalled();
     expect(markDirty).not.toHaveBeenCalled();
   });
 

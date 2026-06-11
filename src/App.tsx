@@ -4,7 +4,12 @@ import { PerfHud } from "./ui/PerfHud";
 import { SceneToolbar } from "./ui/SceneToolbar";
 import { HierarchyPanel } from "./ui/HierarchyPanel";
 import { IsolateOverlay } from "./ui/IsolateOverlay";
-import { applyHierarchyDelete, applyHierarchyVisibilityChange, isEditableTarget } from "./ui/hierarchyActions";
+import {
+  applyHierarchyDelete,
+  applyHierarchyVisibilityChange,
+  commitHierarchyRename,
+  isEditableTarget,
+} from "./ui/hierarchyActions";
 import { isIsolateShortcut } from "./ui/isolateActions";
 import { useViewerStore, type ModelId } from "./state/store";
 import { DEFAULT_ENV_MAP_ID, ENV_MAP_URLS, MODEL_URLS, type EnvMapId } from "./assets";
@@ -43,6 +48,20 @@ export function App() {
       store.pruneSelection,
       ids,
       store.markUnsavedChanges,
+    );
+  }
+
+  function handleHierarchyRename(id: string, draftName: string) {
+    const viewer = viewerRef.current;
+    if (!viewer) return;
+    const store = useViewerStore.getState();
+    const originalName = store.tree?.nodes[id]?.name ?? "";
+    commitHierarchyRename(
+      (targetId, name) => viewer.renameNode(targetId, name),
+      store.markUnsavedChanges,
+      id,
+      originalName,
+      draftName,
     );
   }
 
@@ -182,6 +201,7 @@ export function App() {
       <HierarchyPanel
         onVisibilityChange={handleHierarchyVisibilityChange}
         onDelete={(id) => handleHierarchyDelete([id])}
+        onRename={handleHierarchyRename}
       />
       <SceneToolbar
         onUpload={handleUpload}

@@ -125,6 +125,15 @@ export class LogicalScene {
     this.applyEffectiveVisibility();
   }
 
+  renameNode(id: string, name: string): boolean {
+    const node = this.tree.nodes[id];
+    if (!node) return false;
+    node.name = name;
+    const sceneNode = this.nodeById.get(id);
+    if (sceneNode) sceneNode.name = name;
+    return true;
+  }
+
   deleteSubtrees(ids: string[]): string[] {
     const removed = new Set<string>();
     for (const id of ids) {
