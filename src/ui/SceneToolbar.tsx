@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ENV_MAPS, MODEL_LABELS, type EnvMapId } from "../assets";
-import { useViewerStore, type ModelId } from "../state/store";
+import { cycleWireframeMode, useViewerStore, type ModelId, type WireframeMode } from "../state/store";
 import { theme, surface } from "./theme";
 import { Tooltip } from "./Tooltip";
 
@@ -24,10 +24,10 @@ export function SceneToolbar({
   onEnvironmentMap,
   onSave,
 }: {
-  onUpload: (file: File) => void;
+  onUpload: (files: readonly File[]) => void;
   onPick: (id: ModelId) => void;
   onFrame: () => void;
-  onWireframe: (on: boolean) => void;
+  onWireframe: (mode: WireframeMode) => void;
   onEnvironment: (on: boolean) => void;
   onEnvironmentBlur: (amount: number) => void;
   onEnvironmentIntensity: (amount: number) => void;
@@ -35,7 +35,7 @@ export function SceneToolbar({
   onSave: () => void;
 }) {
   const status = useViewerStore((s) => s.status);
-  const wireframe = useViewerStore((s) => s.wireframe);
+  const wireframeMode = useViewerStore((s) => s.wireframeMode);
   const environmentVisible = useViewerStore((s) => s.environmentVisible);
   const hasUnsavedChanges = useViewerStore((s) => s.hasUnsavedChanges);
   const saveInProgress = useViewerStore((s) => s.saveInProgress);
@@ -64,16 +64,17 @@ export function SceneToolbar({
       <input
         ref={fileRef}
         type="file"
-        accept=".glb,.gltf"
+        multiple
+        accept=".glb,.gltf,.bin,.jpg,.jpeg,.png,.webp,.ktx2,.avif"
         style={{ display: "none" }}
         onChange={(e) => {
-          const f = e.target.files?.[0];
-          if (f) onUpload(f);
+          const files = Array.from(e.target.files ?? []);
+          if (files.length > 0) onUpload(files);
           e.target.value = ""; // allow re-selecting the same file
         }}
       />
       <ToolButton
-        label="Upload model (.glb / .gltf)  ·  right-click for presets"
+        label="Upload model package  ·  right-click for presets"
         onClick={() => fileRef.current?.click()}
         panelOpen={openPanel === "models"}
         onTogglePanel={() => toggle("models")}
@@ -113,7 +114,11 @@ export function SceneToolbar({
       <ToolButton label="Frame camera to model" onClick={onFrame}>
         {icons.frame}
       </ToolButton>
-      <ToolButton label="Wireframe" active={wireframe} onClick={() => onWireframe(!wireframe)}>
+      <ToolButton
+        label={wireframeMode === "overlay" ? "Wireframe over solid" : "Wireframe"}
+        active={wireframeMode !== "off"}
+        onClick={() => onWireframe(cycleWireframeMode(wireframeMode))}
+      >
         {icons.wireframe}
       </ToolButton>
     </div>

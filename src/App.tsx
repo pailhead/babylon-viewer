@@ -11,9 +11,10 @@ import {
   isEditableTarget,
 } from "./ui/hierarchyActions";
 import { isIsolateShortcut } from "./ui/isolateActions";
-import { useViewerStore, type ModelId } from "./state/store";
+import { useViewerStore, type ModelId, type WireframeMode } from "./state/store";
 import { DEFAULT_ENV_MAP_ID, ENV_MAP_URLS, MODEL_URLS, type EnvMapId } from "./assets";
 import type { Viewer } from "./engine/Viewer";
+import { prepareLocalGltfPackage } from "./engine/localGltfPackage";
 
 export function App() {
   const viewerRef = useRef<Viewer | null>(null);
@@ -112,22 +113,19 @@ export function App() {
     }
   }
 
-  async function handleUpload(file: File) {
+  async function handleUpload(files: readonly File[]) {
     const viewer = viewerRef.current;
-    if (!viewer) return;
+    if (!viewer || files.length === 0) return;
     const store = useViewerStore.getState();
     store.setInstancing(false);
     store.setInstancingStats(null);
     store.requestLoadCustom();
-    const url = URL.createObjectURL(file);
-    const ext = file.name.toLowerCase().endsWith(".gltf") ? ".gltf" : ".glb";
     try {
-      await viewer.loadModel(url, ext);
+      const localPackage = prepareLocalGltfPackage(files);
+      await viewer.loadModel(localPackage.source, localPackage.options);
       store.loadSucceeded();
     } catch (e) {
       store.loadFailed(e instanceof Error ? e.message : String(e));
-    } finally {
-      URL.revokeObjectURL(url);
     }
   }
 
@@ -135,11 +133,11 @@ export function App() {
     viewerRef.current?.frameCamera();
   }
 
-  function handleWireframe(on: boolean) {
+  function handleWireframe(mode: WireframeMode) {
     const viewer = viewerRef.current;
     if (!viewer) return;
-    useViewerStore.getState().setWireframe(on);
-    viewer.setWireframe(on);
+    useViewerStore.getState().setWireframeMode(mode);
+    viewer.setWireframeMode(mode);
   }
 
   function handleEnvironment(on: boolean) {
