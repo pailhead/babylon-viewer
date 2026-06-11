@@ -9,7 +9,7 @@ import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { Node } from "@babylonjs/core/node";
 import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 import { GLTF2Export } from "@babylonjs/serializers/glTF/2.0/glTFSerializer";
-import { frameCameraToMeshes, keepPanningScaledToZoom } from "./camera";
+import { configureViewerCameraControls, frameCameraToMeshes, keepPanningScaledToZoom } from "./camera";
 import { loadModelIntoScene, type LoadOptions, type ModelSource } from "./GltfLoader";
 import { PerfMonitor } from "./perf/PerfMonitor";
 import type { PerfSnapshot } from "../state/store";
@@ -54,6 +54,7 @@ export class Viewer {
   private current: AssetContainer | null = null;
   private readonly onResize = () => this.engine.resize();
   private readonly stopPanningScale: () => void;
+  private readonly stopCameraControls: () => void;
   private readonly perf: PerfMonitor;
   private readonly instancingPass = new InstancingPass();
   private staticFrozen = false;
@@ -85,7 +86,7 @@ export class Viewer {
     this.scene.clearColor = new Color4(0.1, 0.1, 0.12, 1);
     this.camera = new ArcRotateCamera("camera", Math.PI / 3, Math.PI / 3, 10, Vector3.Zero(), this.scene);
     this.camera.attachControl(canvas, true);
-    this.camera.wheelDeltaPercentage = 0.01;
+    this.stopCameraControls = configureViewerCameraControls(this.camera);
     this.stopPanningScale = keepPanningScaledToZoom(this.camera);
     // No analytical lights: PBR materials are lit entirely by the .env IBL
     // (scene.environmentTexture). Until the .env resolves, the model renders dark.
@@ -362,6 +363,7 @@ export class Viewer {
   }
 
   dispose(): void {
+    this.stopCameraControls();
     this.stopPanningScale();
     this.disposeSelection();
     this.transmission.dispose();

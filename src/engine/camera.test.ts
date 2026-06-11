@@ -4,7 +4,14 @@ import { Scene } from "@babylonjs/core/scene";
 import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
-import { frameCameraToMeshes, keepPanningScaledToZoom } from "./camera";
+import { PointerEventTypes, PointerInfoPre } from "@babylonjs/core/Events/pointerEvents";
+import {
+  configureViewerCameraControls,
+  frameCameraToMeshes,
+  keepPanningScaledToZoom,
+  VIEWER_WHEEL_DELTA_PERCENTAGE,
+  zoomCameraWithVerticalDrag,
+} from "./camera";
 
 describe("frameCameraToMeshes", () => {
   it("preserves the current orbit angles while fitting the model bounds", () => {
@@ -119,3 +126,106 @@ describe("frameCameraToMeshes", () => {
     engine.dispose();
   });
 });
+
+describe("viewer camera controls", () => {
+  it("uses a faster wheel zoom percentage than the original sluggish setting", () => {
+    const engine = new NullEngine();
+    const scene = new Scene(engine);
+    const camera = new ArcRotateCamera("c", 0, 1, 10, Vector3.Zero(), scene);
+
+    const stop = configureViewerCameraControls(camera);
+
+    expect(VIEWER_WHEEL_DELTA_PERCENTAGE).toBe(0.03);
+    expect(camera.wheelDeltaPercentage).toBe(VIEWER_WHEEL_DELTA_PERCENTAGE);
+
+    stop();
+    engine.dispose();
+  });
+
+  it("zooms directly from vertical Alt-right drag motion", () => {
+    const engine = new NullEngine();
+    const scene = new Scene(engine);
+    const camera = new ArcRotateCamera("c", 0, 1, 10, Vector3.Zero(), scene);
+
+    zoomCameraWithVerticalDrag(camera, -80);
+    expect(camera.radius).toBeLessThan(10);
+
+    const zoomedIn = camera.radius;
+    zoomCameraWithVerticalDrag(camera, 80);
+    expect(camera.radius).toBeGreaterThan(zoomedIn);
+
+    engine.dispose();
+  });
+
+  it("honors camera radius limits while drag-zooming", () => {
+    const engine = new NullEngine();
+    const scene = new Scene(engine);
+    const camera = new ArcRotateCamera("c", 0, 1, 10, Vector3.Zero(), scene);
+    camera.lowerRadiusLimit = 8;
+    camera.upperRadiusLimit = 12;
+
+    zoomCameraWithVerticalDrag(camera, -500);
+    expect(camera.radius).toBe(8);
+
+    zoomCameraWithVerticalDrag(camera, 500);
+    expect(camera.radius).toBe(12);
+
+    engine.dispose();
+  });
+
+  it("intercepts Alt-right drag before Babylon's regular right-drag pan sees it", () => {
+    const engine = new NullEngine();
+    const scene = new Scene(engine);
+    const camera = new ArcRotateCamera("c", 0, 1, 10, Vector3.Zero(), scene);
+    const stop = configureViewerCameraControls(camera);
+
+    const down = prePointer(PointerEventTypes.POINTERDOWN, { button: 2, buttons: 2, altKey: true, clientY: 100 });
+    scene.onPrePointerObservable.notifyObservers(down, PointerEventTypes.POINTERDOWN);
+    expect(down.skipOnPointerObservable).toBe(true);
+
+    const move = prePointer(PointerEventTypes.POINTERMOVE, { button: -1, buttons: 2, altKey: true, clientY: 40 });
+    scene.onPrePointerObservable.notifyObservers(move, PointerEventTypes.POINTERMOVE);
+
+    expect(move.skipOnPointerObservable).toBe(true);
+    expect(camera.radius).toBeLessThan(10);
+
+    const up = prePointer(PointerEventTypes.POINTERUP, { button: 2, buttons: 0, altKey: true, clientY: 40 });
+    scene.onPrePointerObservable.notifyObservers(up, PointerEventTypes.POINTERUP);
+    expect(up.skipOnPointerObservable).toBe(true);
+
+    stop();
+    engine.dispose();
+  });
+
+  it("leaves plain right drag alone so Babylon can keep panning", () => {
+    const engine = new NullEngine();
+    const scene = new Scene(engine);
+    const camera = new ArcRotateCamera("c", 0, 1, 10, Vector3.Zero(), scene);
+    const stop = configureViewerCameraControls(camera);
+
+    const down = prePointer(PointerEventTypes.POINTERDOWN, { button: 2, buttons: 2, altKey: false, clientY: 100 });
+    scene.onPrePointerObservable.notifyObservers(down, PointerEventTypes.POINTERDOWN);
+
+    expect(down.skipOnPointerObservable).toBe(false);
+    expect(camera.radius).toBe(10);
+
+    stop();
+    engine.dispose();
+  });
+});
+
+function prePointer(
+  type: number,
+  event: { button: number; buttons: number; altKey: boolean; clientY: number },
+): PointerInfoPre {
+  return new PointerInfoPre(
+    type,
+    {
+      ...event,
+      pointerId: 1,
+      preventDefault: () => {},
+    } as any,
+    0,
+    event.clientY,
+  );
+}
