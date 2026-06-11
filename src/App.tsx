@@ -15,7 +15,7 @@ import { useViewerStore, type ModelId, type WireframeMode } from "./state/store"
 import { DEFAULT_ENV_MAP_ID, ENV_MAP_URLS, MODEL_URLS, type EnvMapId } from "./assets";
 import type { Viewer } from "./engine/Viewer";
 import { prepareLocalGltfPackage } from "./engine/localGltfPackage";
-import type { MaterialProp } from "./engine/materialEditing";
+import type { MaterialProp, MaterialTextureSlot } from "./engine/materialEditing";
 
 export function App() {
   const viewerRef = useRef<Viewer | null>(null);
@@ -70,6 +70,10 @@ export function App() {
   function handleMaterialChange(id: string, prop: MaterialProp, value: number | string) {
     // setMaterialProperty fires onSceneEdit -> markUnsavedChanges, so no store call here.
     viewerRef.current?.setMaterialProperty(id, prop, value);
+  }
+
+  function handleMaterialTexture(id: string, slot: MaterialTextureSlot, textureId: string | null) {
+    viewerRef.current?.setMaterialTexture(id, slot, textureId);
   }
 
   function handleExitIsolateMode() {
@@ -208,6 +212,8 @@ export function App() {
         onRename={handleHierarchyRename}
         getMaterialState={(id) => viewerRef.current?.getMaterialState(id) ?? null}
         onMaterialChange={handleMaterialChange}
+        listTextures={() => viewerRef.current?.listTextures() ?? []}
+        onTextureChange={handleMaterialTexture}
       />
       <SceneToolbar
         onUpload={handleUpload}

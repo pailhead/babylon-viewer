@@ -19,8 +19,9 @@ import { InstancingPass } from "./optimize/InstancingPass";
 import { setMeshesFrozen } from "./optimize/staticFreeze";
 import type { InstancingStats } from "../state/store";
 import { LogicalScene } from "./LogicalScene";
-import { isEditableMaterial, readMaterialState, applyMaterialProperty } from "./materialEditing";
-import type { MaterialState, MaterialProp } from "./materialEditing";
+import { isEditableMaterial, readMaterialState, applyMaterialProperty, TEXTURE_SLOTS } from "./materialEditing";
+import type { MaterialState, MaterialProp, MaterialTextureSlot, TextureChoice } from "./materialEditing";
+import type { BaseTexture } from "@babylonjs/core/Materials/Textures/baseTexture";
 import { SelectionManager } from "./SelectionManager";
 import { GizmoController } from "./GizmoController";
 import { EnvironmentController } from "./Environment";
@@ -46,6 +47,15 @@ function isCameraBackdropMesh(mesh: AbstractMesh): boolean {
   const meta = mesh.metadata as { cameraBackdrop?: boolean } | null | undefined;
   return meta?.cameraBackdrop === true;
 }
+
+/** Maps an editor texture slot to the Babylon PBRMaterial property it drives. */
+const SLOT_TO_PROP: Record<MaterialTextureSlot, string> = {
+  baseColor: "albedoTexture",
+  normal: "bumpTexture",
+  metallicRoughness: "metallicTexture",
+  emissive: "emissiveTexture",
+  occlusion: "ambientTexture",
+};
 
 export class Viewer {
   readonly engine: Engine;
@@ -281,7 +291,14 @@ export class Viewer {
     const material = mesh.material;
     if (!isEditableMaterial(material)) return null;
     const sharedCount = this.modelMeshes().filter((m) => m.material === mesh.material).length;
-    return readMaterialState(material, sharedCount);
+    const slots = material as unknown as Record<string, BaseTexture | null>;
+    const textures = Object.fromEntries(
+      TEXTURE_SLOTS.map(({ slot }) => {
+        const tex = slots[SLOT_TO_PROP[slot]];
+        return [slot, tex ? String(tex.uniqueId) : null];
+      }),
+    ) as Record<MaterialTextureSlot, string | null>;
+    return { ...readMaterialState(material, sharedCount), textures };
   }
 
   /** Edit one property of a node's material. Materials are shared, so the change
@@ -290,6 +307,27 @@ export class Viewer {
     const material = this.logical?.meshForId(id)?.material;
     if (!material || !isEditableMaterial(material)) return;
     applyMaterialProperty(material, prop, value);
+    this.onSceneEdit?.();
+  }
+
+  /** All textures loaded with the current model, for the slot dropdowns. */
+  listTextures(): TextureChoice[] {
+    return (this.current?.textures ?? []).map((tex, i) => ({
+      id: String(tex.uniqueId),
+      label: tex.name || `Texture ${i + 1}`,
+    }));
+  }
+
+  /** Point one texture slot of a node's material at a loaded texture, or clear it
+   *  (`textureId` null = None). Shared like other material edits; marks dirty. */
+  setMaterialTexture(id: string, slot: MaterialTextureSlot, textureId: string | null): void {
+    const material = this.logical?.meshForId(id)?.material;
+    if (!material || !isEditableMaterial(material)) return;
+    const texture =
+      textureId == null
+        ? null
+        : (this.current?.textures.find((t) => String(t.uniqueId) === textureId) ?? null);
+    (material as unknown as Record<string, BaseTexture | null>)[SLOT_TO_PROP[slot]] = texture;
     this.onSceneEdit?.();
   }
 

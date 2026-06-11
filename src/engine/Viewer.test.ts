@@ -96,3 +96,10 @@ describe("Viewer material API", () => {
     expect(typeof Viewer.prototype.setMaterialProperty).toBe("function");
   });
 });
+
+describe("Viewer texture API", () => {
+  it("exposes texture list/assignment methods for the material editor", () => {
+    expect(typeof Viewer.prototype.listTextures).toBe("function");
+    expect(typeof Viewer.prototype.setMaterialTexture).toBe("function");
+  });
+});
