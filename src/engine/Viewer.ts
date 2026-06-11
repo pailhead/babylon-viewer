@@ -33,6 +33,19 @@ export function setContainerWireframe(container: AssetContainer | null, on: bool
   for (const material of container?.materials ?? []) material.wireframe = on;
 }
 
+export interface EnvironmentMeshClassifier {
+  isEnvironmentMesh(mesh: AbstractMesh): boolean;
+}
+
+export function isModelSceneMesh(mesh: AbstractMesh, environment: EnvironmentMeshClassifier): boolean {
+  return !environment.isEnvironmentMesh(mesh) && !isWireframeOverlayMesh(mesh) && !isCameraBackdropMesh(mesh);
+}
+
+function isCameraBackdropMesh(mesh: AbstractMesh): boolean {
+  const meta = mesh.metadata as { cameraBackdrop?: boolean } | null | undefined;
+  return meta?.cameraBackdrop === true || mesh.name.startsWith("DBG_");
+}
+
 export class Viewer {
   readonly engine: Engine;
   readonly scene: Scene;
@@ -142,9 +155,7 @@ export class Viewer {
   /** Scene meshes excluding the environment skybox — the backdrop is a scale-1000 mesh
    *  that would blow out camera framing and must not be frozen (it tracks the camera). */
   private modelMeshes(): AbstractMesh[] {
-    return this.scene.meshes.filter(
-      (m) => !this.environment.isEnvironmentMesh(m) && !isWireframeOverlayMesh(m)
-    );
+    return this.scene.meshes.filter((m) => isModelSceneMesh(m, this.environment));
   }
 
   /** Re-fit the camera to the current model's meshes (same framing used after load). */
@@ -341,8 +352,7 @@ export class Viewer {
   private shouldExportNode(node: Node): boolean {
     if (node === this.camera) return false;
     if (node.name === "gizmo-pivot") return false;
-    if (isWireframeOverlayMesh(node)) return false;
-    return !isAbstractMesh(node) || !this.environment.isEnvironmentMesh(node);
+    return !isAbstractMesh(node) || isModelSceneMesh(node, this.environment);
   }
 
   dispose(): void {

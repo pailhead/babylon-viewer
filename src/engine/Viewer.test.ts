@@ -3,7 +3,11 @@ import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { AssetContainer } from "@babylonjs/core/assetContainer";
-import { setContainerWireframe, Viewer } from "./Viewer";
+import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
+import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import { isModelSceneMesh, setContainerWireframe, Viewer } from "./Viewer";
+import { WIREFRAME_OVERLAY_SUFFIX, WireframeOverlay } from "./WireframeOverlay";
 
 describe("Viewer wireframe material targeting", () => {
   it("toggles only the current model container materials, leaving the background material alone", () => {
@@ -23,6 +27,32 @@ describe("Viewer wireframe material targeting", () => {
 
     expect(modelMaterial.wireframe).toBe(false);
     expect(backgroundMaterial.wireframe).toBe(false);
+
+    engine.dispose();
+  });
+
+  it("leaves the camera backdrop cube out of wireframe overlay candidates", () => {
+    const engine = new NullEngine();
+    const scene = new Scene(engine);
+    const model = CreateBox("model", { size: 1 }, scene);
+    const backdrop = CreateBox("DBG_camCube", { size: 1 }, scene);
+    const environment = { isEnvironmentMesh: (_mesh: AbstractMesh) => false };
+
+    expect(isModelSceneMesh(model, environment)).toBe(true);
+    expect(isModelSceneMesh(backdrop, environment)).toBe(false);
+
+    const candidates = scene.meshes.filter(
+      (mesh): mesh is Mesh =>
+        isModelSceneMesh(mesh, environment) &&
+        mesh instanceof Mesh &&
+        mesh.isEnabled() &&
+        mesh.getTotalVertices() > 0,
+    );
+    const overlay = new WireframeOverlay();
+    overlay.apply(candidates, scene);
+
+    expect(scene.meshes.some((mesh) => mesh.name === `model${WIREFRAME_OVERLAY_SUFFIX}`)).toBe(true);
+    expect(scene.meshes.some((mesh) => mesh.name === `DBG_camCube${WIREFRAME_OVERLAY_SUFFIX}`)).toBe(false);
 
     engine.dispose();
   });
