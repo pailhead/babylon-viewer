@@ -13,7 +13,7 @@ function tag(node: Node, globalId: string): void {
 }
 
 describe("SelectionManager", () => {
-  it("tracks a set of selected ids, resolves picks to ids, and clears on dispose", () => {
+  it("tracks a set of selected ids, boxes their meshes, resolves picks, and clears on dispose", () => {
     const engine = new NullEngine();
     const scene = new Scene(engine);
     const storey = new TransformNode("storey", scene);
@@ -28,19 +28,27 @@ describe("SelectionManager", () => {
     const sel = new SelectionManager(scene, logical);
     expect(sel.selectedIds).toEqual([]);
 
+    // Selecting a mesh boxes it; deselecting drops the box. Boxing is per-mesh, so the
+    // diff leaves the still-selected mesh boxed and only toggles the ones that changed.
     sel.setSelection(["GID-A"]);
     expect(sel.selectedIds).toEqual(["GID-A"]);
+    expect(a.showBoundingBox).toBe(true);
 
     sel.setSelection(["GID-A", "GID-B"]);
     expect(sel.selectedIds).toEqual(["GID-A", "GID-B"]);
+    expect(a.showBoundingBox).toBe(true);
+    expect(b.showBoundingBox).toBe(true);
 
     sel.setSelection(["GID-B"]);
     expect(sel.selectedIds).toEqual(["GID-B"]);
+    expect(a.showBoundingBox).toBe(false);
+    expect(b.showBoundingBox).toBe(true);
 
     sel.setSelection([]);
     expect(sel.selectedIds).toEqual([]);
+    expect(b.showBoundingBox).toBe(false);
 
-    // setSelection is forgiving of unknown ids (tracked, nothing highlighted).
+    // setSelection is forgiving of unknown ids (tracked, nothing to box).
     sel.setSelection(["does-not-exist"]);
     expect(sel.selectedIds).toEqual(["does-not-exist"]);
 
@@ -52,34 +60,36 @@ describe("SelectionManager", () => {
     engine.dispose();
   });
 
-  it("highlights an InstancedMesh via a stand-in clone, and disposes it on deselect", () => {
+  it("boxes an InstancedMesh directly (no stand-in clone) and clears it on deselect", () => {
     const engine = new NullEngine();
     const scene = new Scene(engine);
     const source = CreateBox("source", { size: 1 }, scene);
     tag(source, "GID-SRC");
     // glTF instancing / InstancingPass collapse identical geometry into InstancedMesh nodes,
-    // which are AbstractMesh but NOT Mesh — they lack onBeforeBindObservable.
+    // which are AbstractMesh but NOT Mesh. The bounding-box renderer reads their world box,
+    // so they're boxed exactly like any other mesh — no clone overlay needed.
     const instance = source.createInstance("inst");
     tag(instance, "GID-INST");
     const logical = LogicalScene.fromRoots([source, instance]);
 
     const sel = new SelectionManager(scene, logical);
-    expect(() => sel.setSelection(["GID-INST"])).not.toThrow();
+    sel.setSelection(["GID-INST"]);
     expect(sel.selectedIds).toEqual(["GID-INST"]);
-    // The instance is highlighted via a throwaway clone pinned to its transform.
-    const clone = scene.getMeshByName("inst__sel");
-    expect(clone).not.toBeNull();
-    expect(clone!.position.equals(instance.position)).toBe(true);
-
-    // Selecting away (to the source) disposes the stand-in clone (no leak).
-    sel.setSelection(["GID-SRC"]);
+    expect(instance.showBoundingBox).toBe(true);
+    // No throwaway clone is created for the instance.
     expect(scene.getMeshByName("inst__sel")).toBeNull();
 
+    // Selecting away (to the source) drops the instance's box and boxes the source.
+    sel.setSelection(["GID-SRC"]);
+    expect(instance.showBoundingBox).toBe(false);
+    expect(source.showBoundingBox).toBe(true);
+
     sel.dispose();
+    expect(source.showBoundingBox).toBe(false);
     engine.dispose();
   });
 
-  it("highlights multiple instances at once and clears each independently", () => {
+  it("boxes multiple instances at once and clears each independently", () => {
     const engine = new NullEngine();
     const scene = new Scene(engine);
     const source = CreateBox("source", { size: 1 }, scene);
@@ -92,16 +102,16 @@ describe("SelectionManager", () => {
 
     const sel = new SelectionManager(scene, logical);
     sel.setSelection(["GID-1", "GID-2"]);
-    expect(scene.getMeshByName("inst1__sel")).not.toBeNull();
-    expect(scene.getMeshByName("inst2__sel")).not.toBeNull();
+    expect(i1.showBoundingBox).toBe(true);
+    expect(i2.showBoundingBox).toBe(true);
 
-    // Dropping one from the set keeps the other's clone alive.
+    // Dropping one from the set keeps the other boxed.
     sel.setSelection(["GID-2"]);
-    expect(scene.getMeshByName("inst1__sel")).toBeNull();
-    expect(scene.getMeshByName("inst2__sel")).not.toBeNull();
+    expect(i1.showBoundingBox).toBe(false);
+    expect(i2.showBoundingBox).toBe(true);
 
     sel.dispose();
-    expect(scene.getMeshByName("inst2__sel")).toBeNull();
+    expect(i2.showBoundingBox).toBe(false);
     engine.dispose();
   });
 });

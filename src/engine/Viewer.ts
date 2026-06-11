@@ -157,11 +157,9 @@ export class Viewer {
   setWireframe(on: boolean): void {
     this.wireframe = on;
     setContainerWireframe(this.current, on);
-    // Wireframe meshes shouldn't be outlined — drop or restore the highlight to match.
-    this.selection?.refresh();
   }
 
-  /** Drive the highlight + gizmo from the full selection set (empty → clear). */
+  /** Drive the selection bounding box + gizmo from the full selection set (empty → clear). */
   setSelection(ids: string[]): void {
     this.selectedIds = [...ids];
     this.selection?.setSelection(ids);
