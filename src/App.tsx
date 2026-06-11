@@ -78,6 +78,14 @@ export function App() {
     useViewerStore.getState().setIsolateMode(false);
   }
 
+  function handleUndo() {
+    viewerRef.current?.undo();
+  }
+
+  function handleRedo() {
+    viewerRef.current?.redo();
+  }
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (isIsolateShortcut(e)) {
@@ -231,6 +239,8 @@ export function App() {
         onEnvironmentIntensity={handleEnvironmentIntensity}
         onEnvironmentMap={handleEnvironmentMap}
         onSave={handleSave}
+        onUndo={handleUndo}
+        onRedo={handleRedo}
       />
       <ViewportCanvas
         onReady={(v) => {
