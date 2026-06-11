@@ -25,24 +25,6 @@ describe("viewer store", () => {
   });
 });
 
-describe("viewer store - isolate mode slice", () => {
-  beforeEach(() => useViewerStore.getState().reset());
-
-  it("tracks isolate mode and clears it on load and reset", () => {
-    expect(useViewerStore.getState().isolateMode).toBe(false);
-
-    useViewerStore.getState().setIsolateMode(true);
-    expect(useViewerStore.getState().isolateMode).toBe(true);
-
-    useViewerStore.getState().requestLoad("fzk");
-    expect(useViewerStore.getState().isolateMode).toBe(false);
-
-    useViewerStore.getState().setIsolateMode(true);
-    useViewerStore.getState().reset();
-    expect(useViewerStore.getState().isolateMode).toBe(false);
-  });
-});
-
 describe("viewer store — save dirty slice", () => {
   beforeEach(() => useViewerStore.getState().reset());
 

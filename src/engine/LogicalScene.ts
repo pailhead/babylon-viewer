@@ -34,8 +34,6 @@ export class LogicalScene {
   readonly tree: LogicalTree;
   private readonly meshById: Map<string, AbstractMesh>;
   private readonly nodeById: Map<string, Node>;
-  private isolatedIds: Set<string> | null = null;
-  private readonly meshVisibilityBeforeIsolation = new Map<string, boolean>();
 
   private constructor(tree: LogicalTree, meshById: Map<string, AbstractMesh>, nodeById: Map<string, Node>) {
     this.tree = tree;
@@ -105,24 +103,9 @@ export class LogicalScene {
     for (const nodeId of ids) {
       const node = this.tree.nodes[nodeId];
       if (node) node.visible = visible;
+      this.nodeById.get(nodeId)?.setEnabled(visible);
     }
-    this.applyEffectiveVisibility();
     return ids;
-  }
-
-  setIsolatedSubtrees(ids: string[]): string[] {
-    const isolated = new Set<string>();
-    for (const id of ids) {
-      for (const descendantId of this.descendantIds(id)) isolated.add(descendantId);
-    }
-    this.isolatedIds = isolated.size > 0 ? isolated : null;
-    this.applyEffectiveVisibility();
-    return [...isolated];
-  }
-
-  clearIsolation(): void {
-    this.isolatedIds = null;
-    this.applyEffectiveVisibility();
   }
 
   deleteSubtrees(ids: string[]): string[] {
@@ -153,43 +136,9 @@ export class LogicalScene {
       delete this.tree.nodes[id];
       this.meshById.delete(id);
       this.nodeById.delete(id);
-      this.isolatedIds?.delete(id);
-      this.meshVisibilityBeforeIsolation.delete(id);
     }
 
-    if (this.isolatedIds?.size === 0) this.isolatedIds = null;
-    this.applyEffectiveVisibility();
     return removedIds;
-  }
-
-  private applyEffectiveVisibility(): void {
-    for (const [id, treeNode] of Object.entries(this.tree.nodes)) {
-      const node = this.nodeById.get(id);
-      if (node && !node.isDisposed()) node.setEnabled(treeNode.visible);
-    }
-
-    if (!this.isolatedIds) {
-      this.restoreMeshVisibility();
-      return;
-    }
-
-    for (const [id, mesh] of this.meshById) {
-      if (mesh.isDisposed()) continue;
-      if (!this.meshVisibilityBeforeIsolation.has(id)) {
-        this.meshVisibilityBeforeIsolation.set(id, mesh.isVisible);
-      }
-      const baseVisible = this.meshVisibilityBeforeIsolation.get(id) ?? true;
-      const hierarchyVisible = this.tree.nodes[id]?.visible !== false;
-      mesh.isVisible = baseVisible && hierarchyVisible && this.isolatedIds.has(id);
-    }
-  }
-
-  private restoreMeshVisibility(): void {
-    for (const [id, wasVisible] of this.meshVisibilityBeforeIsolation) {
-      const mesh = this.meshById.get(id);
-      if (mesh && !mesh.isDisposed()) mesh.isVisible = wasVisible;
-    }
-    this.meshVisibilityBeforeIsolation.clear();
   }
 
   snapshotTree(): LogicalTree {
@@ -201,8 +150,6 @@ export class LogicalScene {
   }
 
   dispose(): void {
-    this.isolatedIds = null;
-    this.meshVisibilityBeforeIsolation.clear();
     this.meshById.clear();
     this.nodeById.clear();
   }
