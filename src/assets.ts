@@ -24,7 +24,7 @@ export type EnvMapId =
   | "sanGiuseppeBridge"
   | "ulmerMuenster";
 
-export interface EnvMapAsset {
+interface EnvMapAsset {
   id: EnvMapId;
   label: string;
   url: string;

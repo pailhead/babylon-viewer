@@ -3,7 +3,7 @@ import { DEFAULT_ENV_MAP_ID, type EnvMapId } from "../assets";
 import { DEFAULT_ENVIRONMENT_BLUR, DEFAULT_ENVIRONMENT_INTENSITY } from "../viewerDefaults";
 
 export type ModelId = "hero" | "fzk" | "schependomlaan" | "stress";
-export type LoadStatus = "idle" | "loading" | "ready" | "error";
+type LoadStatus = "idle" | "loading" | "ready" | "error";
 export type WireframeMode = "off" | "lines" | "overlay";
 
 /** Advance the wireframe toolbar button: off -> lines (replace fill) -> overlay (over solid) -> off. */

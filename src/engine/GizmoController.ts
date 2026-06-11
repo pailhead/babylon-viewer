@@ -8,7 +8,7 @@ import { groupBoundingCenter } from "./gizmo/groupTransform";
 
 type Mode = "translate" | "rotate" | "scale";
 
-export interface GizmoHooks {
+interface GizmoHooks {
   /** Thaw a frozen mesh so gizmo edits track (Viewer.holdForEdit). */
   holdForEdit: (mesh: AbstractMesh) => void;
   /** Re-freeze a mesh after editing (Viewer.releaseAfterEdit). */

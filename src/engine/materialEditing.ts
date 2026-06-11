@@ -2,7 +2,7 @@
  *  Color3 satisfies `EditableColor` structurally (it has r/g/b) and Material has
  *  name/alpha/transparencyMode, so a real PBRMaterial matches this interface and
  *  this module stays free of Babylon imports — unit-testable with plain objects. */
-export interface EditableColor {
+interface EditableColor {
   r: number;
   g: number;
   b: number;
@@ -41,7 +41,7 @@ export type MaterialTextureSlot =
   | "emissive"
   | "occlusion";
 
-export interface TextureSlotDef {
+interface TextureSlotDef {
   slot: MaterialTextureSlot;
   label: string;
 }
