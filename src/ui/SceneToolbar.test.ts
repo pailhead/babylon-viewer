@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { Provider as TooltipProvider } from "@radix-ui/react-tooltip";
 import { describe, expect, it, vi } from "vitest";
 import { MODEL_LABELS } from "../assets";
-import { EnvironmentPanel, ModelPresetRows, SaveToolButton } from "./SceneToolbar";
+import { EnvironmentPanel, ModelPresetRows, SaveToolButton, SceneToolbar } from "./SceneToolbar";
 
 describe("ModelPresetRows", () => {
   it("renders the four preset models as rows and marks the current model", () => {
@@ -36,6 +36,32 @@ describe("EnvironmentPanel", () => {
     expect(html).toContain('min="0"');
     expect(html).toContain('max="2"');
     expect(html).toContain('value="1"');
+  });
+});
+
+describe("SceneToolbar upload input", () => {
+  it("allows selecting a glTF package with companion files", () => {
+    const html = renderToStaticMarkup(
+      createElement(
+        TooltipProvider,
+        null,
+        createElement(SceneToolbar, {
+          onUpload: vi.fn(),
+          onPick: vi.fn(),
+          onFrame: vi.fn(),
+          onWireframe: vi.fn(),
+          onEnvironment: vi.fn(),
+          onEnvironmentBlur: vi.fn(),
+          onEnvironmentIntensity: vi.fn(),
+          onEnvironmentMap: vi.fn(),
+          onSave: vi.fn(),
+        }),
+      ),
+    );
+
+    expect(html).toContain('type="file"');
+    expect(html).toContain("multiple");
+    expect(html).toContain('accept=".glb,.gltf,.bin,.jpg,.jpeg,.png,.webp,.ktx2,.avif"');
   });
 });
 
