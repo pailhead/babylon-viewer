@@ -3,7 +3,7 @@ import { useViewerStore, type LogicalTree, type ElementNode } from "../state/sto
 import { theme, surface } from "./theme";
 import { Tooltip } from "./Tooltip";
 import { MaterialEditorPopover } from "./MaterialEditorPopover";
-import type { MaterialState, MaterialProp } from "../engine/materialEditing";
+import type { MaterialState, MaterialProp, MaterialTextureSlot, TextureChoice } from "../engine/materialEditing";
 
 interface FlatRow {
   id: string;
@@ -105,6 +105,8 @@ interface HierarchyPanelProps {
   onRename?: (id: string, name: string) => void;
   getMaterialState?: (id: string) => MaterialState | null;
   onMaterialChange?: (id: string, prop: MaterialProp, value: number | string) => void;
+  listTextures?: () => TextureChoice[];
+  onTextureChange?: (id: string, slot: MaterialTextureSlot, textureId: string | null) => void;
 }
 
 export function HierarchyPanel({
@@ -114,6 +116,8 @@ export function HierarchyPanel({
   onRename,
   getMaterialState,
   onMaterialChange,
+  listTextures,
+  onTextureChange,
 }: HierarchyPanelProps = {}) {
   const tree = useViewerStore((s) => s.tree);
   const selectedId = useViewerStore((s) => s.selectedId);
@@ -187,6 +191,8 @@ export function HierarchyPanel({
               onRename={onRename}
               getMaterialState={getMaterialState}
               onMaterialChange={onMaterialChange}
+              listTextures={listTextures}
+              onTextureChange={onTextureChange}
               registerRef={(el) => {
                 if (el) rowRefs.current.set(id, el);
                 else rowRefs.current.delete(id);
@@ -212,6 +218,8 @@ export function HierarchyRow({
   onRename,
   getMaterialState,
   onMaterialChange,
+  listTextures,
+  onTextureChange,
   registerRef,
   editing = false,
 }: {
@@ -227,6 +235,8 @@ export function HierarchyRow({
   onRename?: (id: string, name: string) => void;
   getMaterialState?: (id: string) => MaterialState | null;
   onMaterialChange?: (id: string, prop: MaterialProp, value: number | string) => void;
+  listTextures?: () => TextureChoice[];
+  onTextureChange?: (id: string, slot: MaterialTextureSlot, textureId: string | null) => void;
   registerRef: (el: HTMLDivElement | null) => void;
   editing?: boolean;
 }) {
@@ -352,6 +362,8 @@ export function HierarchyRow({
               nodeName={node.name}
               getState={getMaterialState}
               onChange={onMaterialChange}
+              listTextures={listTextures}
+              onTextureChange={onTextureChange}
             />
           )}
           {(onVisibilityChange || onHide) && (
