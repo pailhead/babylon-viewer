@@ -14,6 +14,7 @@ import { isIsolateShortcut } from "./ui/isolateActions";
 import { useViewerStore, type ModelId } from "./state/store";
 import { DEFAULT_ENV_MAP_ID, ENV_MAP_URLS, MODEL_URLS, type EnvMapId } from "./assets";
 import type { Viewer } from "./engine/Viewer";
+import type { MaterialProp } from "./engine/materialEditing";
 
 export function App() {
   const viewerRef = useRef<Viewer | null>(null);
@@ -63,6 +64,11 @@ export function App() {
       originalName,
       draftName,
     );
+  }
+
+  function handleMaterialChange(id: string, prop: MaterialProp, value: number | string) {
+    // setMaterialProperty fires onSceneEdit -> markUnsavedChanges, so no store call here.
+    viewerRef.current?.setMaterialProperty(id, prop, value);
   }
 
   function handleExitIsolateMode() {
@@ -202,6 +208,8 @@ export function App() {
         onVisibilityChange={handleHierarchyVisibilityChange}
         onDelete={(id) => handleHierarchyDelete([id])}
         onRename={handleHierarchyRename}
+        getMaterialState={(id) => viewerRef.current?.getMaterialState(id) ?? null}
+        onMaterialChange={handleMaterialChange}
       />
       <SceneToolbar
         onUpload={handleUpload}
