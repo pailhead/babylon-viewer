@@ -159,43 +159,6 @@ export class LogicalScene {
     return true;
   }
 
-  deleteSubtrees(ids: string[]): string[] {
-    const removed = new Set<string>();
-    for (const id of ids) {
-      for (const descendantId of this.descendantIds(id)) removed.add(descendantId);
-    }
-    if (removed.size === 0) return [];
-
-    const removedIds = [...removed];
-    const topIds = removedIds.filter((id) => {
-      const parentId = this.tree.nodes[id]?.parentId;
-      return !parentId || !removed.has(parentId);
-    });
-
-    this.tree.rootIds = this.tree.rootIds.filter((id) => !removed.has(id));
-    for (const node of Object.values(this.tree.nodes)) {
-      if (removed.has(node.id)) continue;
-      node.childIds = node.childIds.filter((id) => !removed.has(id));
-    }
-
-    for (const id of topIds) {
-      const node = this.nodeById.get(id);
-      if (node && !node.isDisposed()) node.dispose();
-    }
-
-    for (const id of removedIds) {
-      delete this.tree.nodes[id];
-      this.meshById.delete(id);
-      this.nodeById.delete(id);
-      this.isolatedIds?.delete(id);
-      this.meshVisibilityBeforeIsolation.delete(id);
-    }
-
-    if (this.isolatedIds?.size === 0) this.isolatedIds = null;
-    this.applyEffectiveVisibility();
-    return removedIds;
-  }
-
   /** Remove subtrees from the logical tree and hide+detach their top Babylon nodes
    *  WITHOUT disposing them, returning everything needed to restore. Returns null
    *  when `ids` resolve to nothing. */

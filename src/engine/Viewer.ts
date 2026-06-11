@@ -20,6 +20,8 @@ import { setMeshesFrozen } from "./optimize/staticFreeze";
 import type { InstancingStats } from "../state/store";
 import { LogicalScene } from "./LogicalScene";
 import { isEditableMaterial, readMaterialState, applyMaterialProperty } from "./materialEditing";
+import { History, DEFAULT_HISTORY_LIMIT, type Command, type HistoryState } from "./history/History";
+import { VisibilityCommand, DeleteCommand } from "./history/commands";
 import type { MaterialState, MaterialProp } from "./materialEditing";
 import { SelectionManager } from "./SelectionManager";
 import { GizmoController } from "./GizmoController";
@@ -54,6 +56,7 @@ export class Viewer {
   private gizmo: GizmoController | null = null;
   private selectedIds: string[] = [];
   private isolateMode = false;
+  private readonly history = new History(DEFAULT_HISTORY_LIMIT, (state) => this.onHistory?.(state));
   private readonly environment: EnvironmentController;
   /** Set by the app to receive the logical tree after each load (or null on reset). */
   onTree?: (tree: LogicalTree | null) => void;
@@ -63,6 +66,10 @@ export class Viewer {
   onClearSelection?: () => void;
   /** Set by the app; fired when the user mutates exported model data. */
   onSceneEdit?: () => void;
+  /** Set by the app to receive history button state after every edit/undo/redo. */
+  onHistory?: (state: HistoryState) => void;
+  /** Set by the app; fired on undo/redo with the ids to (re)select. */
+  onSelectionChange?: (ids: string[]) => void;
 
   constructor(canvas: HTMLCanvasElement) {
     this.engine = new Engine(canvas, true, { preserveDrawingBuffer: true, stencil: true });
@@ -117,6 +124,7 @@ export class Viewer {
       onClear: () => this.onClearSelection?.(),
       onEdit: () => this.onSceneEdit?.(),
     });
+    this.history.clear();
     this.onTree?.(this.logical.snapshotTree());
   }
 
@@ -207,6 +215,33 @@ export class Viewer {
     this.gizmo?.setSelection(ids);
   }
 
+  /** Revert the most recent edit, re-selecting the nodes it affected. */
+  undo(): void {
+    this.setSelection([]); // detach the gizmo pivot before mutating transforms
+    const command = this.history.undo();
+    if (!command) return;
+    this.afterHistoryApply(command);
+  }
+
+  /** Re-apply the most recently undone edit. */
+  redo(): void {
+    this.setSelection([]);
+    const command = this.history.redo();
+    if (!command) return;
+    this.afterHistoryApply(command);
+  }
+
+  private afterHistoryApply(command: Command): void {
+    if (this.logical) this.onTree?.(this.logical.snapshotTree());
+    const present = (command.affectedIds ?? []).filter((id) => this.logical?.tree.nodes[id]);
+    this.onSelectionChange?.(present);
+    this.onSceneEdit?.();
+  }
+
+  private nodeLabel(id: string): string {
+    return this.logical?.tree.nodes[id]?.name ?? id;
+  }
+
   /** Temporarily show only the selected subtree snapshot. Returns true when isolation starts. */
   enterIsolateMode(ids: string[]): boolean {
     if (!this.logical || ids.length === 0) return false;
@@ -240,9 +275,10 @@ export class Viewer {
       const hidden = new Set(affected);
       this.setSelection(this.selectedIds.filter((selectedId) => !hidden.has(selectedId)));
     }
-    const changedIds = this.logical.setSubtreeVisible(id, visible);
+    const label = `${visible ? "Show" : "Hide"} ${this.nodeLabel(id)}`;
+    this.history.execute(new VisibilityCommand(this.logical, id, visible, label));
     this.onTree?.(this.logical.snapshotTree());
-    return changedIds;
+    return affected;
   }
 
   /** Rename one hierarchy node; returns false for unknown ids or no loaded model. */
@@ -284,9 +320,10 @@ export class Viewer {
     }
     if (affected.size === 0) return [];
     this.setSelection(this.selectedIds.filter((selectedId) => !affected.has(selectedId)));
-    const deletedIds = this.logical.deleteSubtrees(ids);
+    const label = ids.length === 1 ? `Delete ${this.nodeLabel(ids[0])}` : `Delete ${ids.length} items`;
+    this.history.execute(new DeleteCommand(this.logical, ids, label));
     this.onTree?.(this.logical.snapshotTree());
-    return deletedIds;
+    return [...affected];
   }
 
   private disposeSelection(): void {
@@ -346,6 +383,7 @@ export class Viewer {
   }
 
   dispose(): void {
+    this.history.clear();
     this.stopPanningScale();
     this.disposeSelection();
     this.environment.dispose();

@@ -145,33 +145,6 @@ describe("LogicalScene", () => {
     engine.dispose();
   });
 
-  it("deletes a subtree and prunes parent/root references", () => {
-    const engine = new NullEngine();
-    const scene = new Scene(engine);
-    const storey = new TransformNode("storey", scene);
-    const wall = CreateBox("wall", { size: 1 }, scene);
-    const opening = CreateBox("opening", { size: 1 }, scene);
-    tag(storey, "GID-STOREY", "IfcBuildingStorey", "Storey");
-    tag(wall, "GID-WALL", "IfcWall", "Wall");
-    tag(opening, "GID-OPENING", "IfcOpeningElement", "Opening");
-    wall.parent = storey;
-    opening.parent = wall;
-
-    const logical = LogicalScene.fromRoots([storey]);
-
-    const deleted = logical.deleteSubtrees(["GID-WALL"]);
-
-    expect(deleted).toEqual(["GID-WALL", "GID-OPENING"]);
-    expect(logical.tree.rootIds).toEqual(["GID-STOREY"]);
-    expect(logical.tree.nodes["GID-STOREY"].childIds).toEqual([]);
-    expect(logical.tree.nodes["GID-WALL"]).toBeUndefined();
-    expect(logical.tree.nodes["GID-OPENING"]).toBeUndefined();
-    expect(wall.isDisposed()).toBe(true);
-    expect(opening.isDisposed()).toBe(true);
-
-    engine.dispose();
-  });
-
   it("falls back to node-<uniqueId> and node.name when extras are absent", () => {
     const engine = new NullEngine();
     const scene = new Scene(engine);

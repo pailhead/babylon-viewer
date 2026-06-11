@@ -57,6 +57,11 @@ describe("Viewer environment API", () => {
     expect(typeof Viewer.prototype.exitIsolateMode).toBe("function");
     expect(typeof Viewer.prototype.isIsolateModeActive).toBe("function");
   });
+
+  it("exposes undo and redo for the history toolbar", () => {
+    expect(typeof Viewer.prototype.undo).toBe("function");
+    expect(typeof Viewer.prototype.redo).toBe("function");
+  });
 });
 
 describe("Viewer material API", () => {
