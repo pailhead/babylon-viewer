@@ -335,6 +335,32 @@ describe("LogicalScene", () => {
     engine.dispose();
   });
 
+  it("restores a mesh deleted then undone during isolation (not left stuck hidden)", () => {
+    const engine = new NullEngine();
+    const scene = new Scene(engine);
+    const storey = new TransformNode("storey", scene);
+    const wall = CreateBox("wall", { size: 1 }, scene);
+    const slab = CreateBox("slab", { size: 1 }, scene);
+    tag(storey, "GID-STOREY", "IfcBuildingStorey", "Storey");
+    tag(wall, "GID-WALL", "IfcWall", "Wall");
+    tag(slab, "GID-SLAB", "IfcSlab", "Slab");
+    wall.parent = storey;
+    slab.parent = storey;
+    const logical = LogicalScene.fromRoots([storey]);
+
+    logical.setIsolatedSubtrees(["GID-WALL"]);
+    expect(slab.isVisible).toBe(false); // hidden by isolation
+
+    const record = logical.detachSubtrees(["GID-SLAB"])!;
+    logical.restoreSubtrees(record);
+    logical.clearIsolation();
+
+    expect(slab.isVisible).toBe(true); // restored, not stuck hidden
+    expect(wall.isVisible).toBe(true);
+
+    engine.dispose();
+  });
+
   it("builds from a real IFC glb, skipping the synthetic __root__ wrapper", async () => {
     const engine = new NullEngine();
     const scene = new Scene(engine);

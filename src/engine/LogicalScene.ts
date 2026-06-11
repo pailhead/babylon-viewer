@@ -248,6 +248,17 @@ export class LogicalScene {
       }
     }
 
+    // A delete undone while isolation is active lost the restored meshes' pre-isolation
+    // base-visibility entries on detach. Re-seed them (a normal scene mesh is visible) so
+    // exiting isolation restores them instead of leaving them stuck hidden.
+    if (this.isolatedIds) {
+      for (const id of record.meshIds) {
+        if (!this.meshVisibilityBeforeIsolation.has(id)) {
+          this.meshVisibilityBeforeIsolation.set(id, true);
+        }
+      }
+    }
+
     this.applyEffectiveVisibility();
   }
 

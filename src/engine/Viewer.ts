@@ -233,6 +233,7 @@ export class Viewer {
   /** Revert the most recent edit, re-selecting the nodes it affected. */
   undo(): void {
     this.setSelection([]); // detach the gizmo pivot before mutating transforms
+    this.pendingMaterial = null;
     const command = this.history.undo();
     if (!command) return;
     this.afterHistoryApply(command);
@@ -241,6 +242,7 @@ export class Viewer {
   /** Re-apply the most recently undone edit. */
   redo(): void {
     this.setSelection([]);
+    this.pendingMaterial = null;
     const command = this.history.redo();
     if (!command) return;
     this.afterHistoryApply(command);
