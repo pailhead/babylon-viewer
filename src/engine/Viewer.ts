@@ -21,7 +21,15 @@ import type { InstancingStats } from "../state/store";
 import { LogicalScene } from "./LogicalScene";
 import { isEditableMaterial, readMaterialState, applyMaterialProperty } from "./materialEditing";
 import { History, DEFAULT_HISTORY_LIMIT, type Command, type HistoryState } from "./history/History";
-import { VisibilityCommand, DeleteCommand } from "./history/commands";
+import {
+  VisibilityCommand,
+  DeleteCommand,
+  TransformCommand,
+  readWorldTransform,
+  isMeaningfulTransform,
+  type TransformState,
+  type TransformEntry,
+} from "./history/commands";
 import type { MaterialState, MaterialProp } from "./materialEditing";
 import { SelectionManager } from "./SelectionManager";
 import { GizmoController } from "./GizmoController";
@@ -57,6 +65,7 @@ export class Viewer {
   private selectedIds: string[] = [];
   private isolateMode = false;
   private readonly history = new History(DEFAULT_HISTORY_LIMIT, (state) => this.onHistory?.(state));
+  private transformBefore: { mesh: AbstractMesh; before: TransformState }[] | null = null;
   private readonly environment: EnvironmentController;
   /** Set by the app to receive the logical tree after each load (or null on reset). */
   onTree?: (tree: LogicalTree | null) => void;
@@ -122,7 +131,8 @@ export class Viewer {
       holdForEdit: (m) => this.holdForEdit(m),
       releaseAfterEdit: (m) => this.releaseAfterEdit(m),
       onClear: () => this.onClearSelection?.(),
-      onEdit: () => this.onSceneEdit?.(),
+      onEditStart: (meshes) => this.beginTransform(meshes),
+      onEdit: () => this.commitTransform(),
     });
     this.history.clear();
     this.onTree?.(this.logical.snapshotTree());
@@ -238,6 +248,37 @@ export class Viewer {
     this.onSceneEdit?.();
   }
 
+  /** Snapshot world transforms when a gizmo drag starts. */
+  private beginTransform(meshes: AbstractMesh[]): void {
+    this.transformBefore = meshes.map((mesh) => ({ mesh, before: readWorldTransform(mesh) }));
+  }
+
+  /** On drag end, record a TransformCommand if anything actually moved. */
+  private commitTransform(): void {
+    const before = this.transformBefore;
+    this.transformBefore = null;
+    if (!before || !this.logical) return;
+    const entries: TransformEntry[] = before
+      .filter((b) => !b.mesh.isDisposed())
+      .map((b) => ({ mesh: b.mesh, before: b.before, after: readWorldTransform(b.mesh) }));
+    if (entries.length === 0 || !isMeaningfulTransform(entries)) return;
+
+    const affectedIds = entries
+      .map((entry) => this.logical!.idForMesh(entry.mesh))
+      .filter((id): id is string => id !== null);
+    const label = `Move ${entries.length} object${entries.length === 1 ? "" : "s"}`;
+    this.history.push(
+      new TransformCommand(
+        entries,
+        (mesh) => this.holdForEdit(mesh),
+        (mesh) => this.releaseAfterEdit(mesh),
+        label,
+        affectedIds,
+      ),
+    );
+    this.onSceneEdit?.();
+  }
+
   private nodeLabel(id: string): string {
     return this.logical?.tree.nodes[id]?.name ?? id;
   }
@@ -329,6 +370,7 @@ export class Viewer {
   private disposeSelection(): void {
     this.exitIsolateMode();
     this.selectedIds = [];
+    this.transformBefore = null;
     this.gizmo?.dispose();
     this.gizmo = null;
     this.selection?.dispose();
