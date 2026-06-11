@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { ENV_MAPS, MODEL_LABELS, type EnvMapId } from "../assets";
 import { useViewerStore, type ModelId } from "../state/store";
 import { theme, surface } from "./theme";
+import { Tooltip } from "./Tooltip";
 
 const MODEL_IDS: ModelId[] = ["hero", "fzk", "schependomlaan", "stress"];
 
@@ -131,22 +132,23 @@ export function ModelPresetRows({
       {MODEL_IDS.map((id) => {
         const active = modelId === id;
         return (
-          <button
-            key={id}
-            type="button"
-            disabled={loading}
-            aria-current={active ? "true" : undefined}
-            onClick={() => onPick(id)}
-            style={{
-              ...modelRow,
-              background: active ? theme.accentSoft : "transparent",
-              color: active ? theme.accent : loading ? theme.textFaint : theme.text,
-              borderColor: active ? theme.accentBorder : "transparent",
-              cursor: loading ? "default" : "pointer",
-            }}
-          >
-            {MODEL_LABELS[id]}
-          </button>
+          <Tooltip key={id} label={MODEL_LABELS[id]} side="left">
+            <button
+              type="button"
+              disabled={loading}
+              aria-current={active ? "true" : undefined}
+              onClick={() => onPick(id)}
+              style={{
+                ...modelRow,
+                background: active ? theme.accentSoft : "transparent",
+                color: active ? theme.accent : loading ? theme.textFaint : theme.text,
+                borderColor: active ? theme.accentBorder : "transparent",
+                cursor: loading ? "default" : "pointer",
+              }}
+            >
+              {MODEL_LABELS[id]}
+            </button>
+          </Tooltip>
         );
       })}
     </div>
@@ -190,23 +192,24 @@ function ToolButton({
   };
   return (
     <div style={{ position: "relative", display: "flex" }}>
-      <button
-        title={label}
-        aria-label={label}
-        disabled={disabled}
-        onClick={onClick}
-        onContextMenu={(e) => {
-          if (!panel) return;
-          e.preventDefault(); // suppress native menu; reveal the settings panel instead
-          onTogglePanel?.();
-        }}
-        onMouseEnter={() => setHover(true)}
-        onMouseLeave={() => setHover(false)}
-        style={style}
-      >
-        {children}
-        {panel && <span style={panelHint} />}
-      </button>
+      <Tooltip label={label} side="left">
+        <button
+          aria-label={label}
+          disabled={disabled}
+          onClick={onClick}
+          onContextMenu={(e) => {
+            if (!panel) return;
+            e.preventDefault(); // suppress native menu; reveal the settings panel instead
+            onTogglePanel?.();
+          }}
+          onMouseEnter={() => setHover(true)}
+          onMouseLeave={() => setHover(false)}
+          style={style}
+        >
+          {children}
+          {panel && <span style={panelHint} />}
+        </button>
+      </Tooltip>
       {panel && panelOpen && <div style={panelBox}>{panel}</div>}
     </div>
   );

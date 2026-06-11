@@ -13,6 +13,7 @@
   "dependencies": {
     "@babylonjs/core": "^7",
     "@babylonjs/loaders": "^7",
+    "@radix-ui/react-tooltip": "^1.2.9",
     "react": "^18",
     "react-dom": "^18",
     "zustand": "^4"

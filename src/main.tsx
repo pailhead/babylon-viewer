@@ -1,5 +1,6 @@
 import { StrictMode } from "react";
 import ReactDOM from "react-dom/client";
+import * as Tooltip from "@radix-ui/react-tooltip";
 import { App } from "./App";
 
 // StrictMode double-invokes effects in dev (mount → cleanup → mount), so
@@ -9,6 +10,8 @@ import { App } from "./App";
 // cleanly. Keeping StrictMode on guards against future cleanup regressions.
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <App />
+    <Tooltip.Provider delayDuration={400} skipDelayDuration={300}>
+      <App />
+    </Tooltip.Provider>
   </StrictMode>
 );

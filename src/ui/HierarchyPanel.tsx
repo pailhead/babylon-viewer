@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type MouseEvent } from "react";
 import { useViewerStore, type LogicalTree, type ElementNode } from "../state/store";
 import { theme, surface } from "./theme";
+import { Tooltip } from "./Tooltip";
 
 interface FlatRow {
   id: string;
@@ -151,7 +152,9 @@ function Row({
 }) {
   const [hover, setHover] = useState(false);
   const hasChildren = node.childIds.length > 0;
+  const tip = node.ifcType ? `${node.name} · ${node.ifcType.replace(/^Ifc/, "")}` : node.name;
   return (
+    <Tooltip label={tip} side="right">
     <div
       ref={registerRef}
       onClick={onSelect}
@@ -195,5 +198,6 @@ function Row({
         </span>
       )}
     </div>
+    </Tooltip>
   );
 }
