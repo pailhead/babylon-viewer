@@ -37,4 +37,32 @@ describe("MaterialEditorPopover", () => {
     expect(html).toContain('aria-label="Emissive"');
     expect(html).toContain("Alpha");
   });
+
+  it("renders a select per texture slot with None plus the available textures", () => {
+    const html = renderToStaticMarkup(
+      createElement(MaterialControls, {
+        state: {
+          ...state,
+          textures: {
+            baseColor: "7",
+            normal: null,
+            metallicRoughness: null,
+            emissive: null,
+            occlusion: null,
+          },
+        },
+        onEdit: vi.fn(),
+        availableTextures: [
+          { id: "7", label: "wood" },
+          { id: "9", label: "metal" },
+        ],
+        onTexture: vi.fn(),
+      }),
+    );
+    expect(html).toContain('aria-label="Base color texture"');
+    expect(html).toContain('aria-label="Normal texture"');
+    expect(html).toContain(">None<");
+    expect(html).toContain(">wood<");
+    expect(html).toContain(">metal<");
+  });
 });
