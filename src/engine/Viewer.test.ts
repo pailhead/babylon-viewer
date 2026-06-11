@@ -35,7 +35,8 @@ describe("Viewer wireframe material targeting", () => {
     const engine = new NullEngine();
     const scene = new Scene(engine);
     const model = CreateBox("model", { size: 1 }, scene);
-    const backdrop = CreateBox("DBG_camCube", { size: 1 }, scene);
+    const backdrop = CreateBox("transmissionEnvBackdrop", { size: 1 }, scene);
+    backdrop.metadata = { cameraBackdrop: true };
     const environment = { isEnvironmentMesh: (_mesh: AbstractMesh) => false };
 
     expect(isModelSceneMesh(model, environment)).toBe(true);
@@ -52,7 +53,7 @@ describe("Viewer wireframe material targeting", () => {
     overlay.apply(candidates, scene);
 
     expect(scene.meshes.some((mesh) => mesh.name === `model${WIREFRAME_OVERLAY_SUFFIX}`)).toBe(true);
-    expect(scene.meshes.some((mesh) => mesh.name === `DBG_camCube${WIREFRAME_OVERLAY_SUFFIX}`)).toBe(false);
+    expect(scene.meshes.some((mesh) => mesh.name === `transmissionEnvBackdrop${WIREFRAME_OVERLAY_SUFFIX}`)).toBe(false);
 
     engine.dispose();
   });

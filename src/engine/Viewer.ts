@@ -24,6 +24,7 @@ import type { MaterialState, MaterialProp } from "./materialEditing";
 import { SelectionManager } from "./SelectionManager";
 import { GizmoController } from "./GizmoController";
 import { EnvironmentController } from "./Environment";
+import { TransmissionBackdrop } from "./TransmissionBackdrop";
 import { WireframeOverlay, isWireframeOverlayMesh } from "./WireframeOverlay";
 import { ENVIRONMENT_URL } from "../assets";
 import type { LogicalTree } from "../state/store";
@@ -43,7 +44,7 @@ export function isModelSceneMesh(mesh: AbstractMesh, environment: EnvironmentMes
 
 function isCameraBackdropMesh(mesh: AbstractMesh): boolean {
   const meta = mesh.metadata as { cameraBackdrop?: boolean } | null | undefined;
-  return meta?.cameraBackdrop === true || mesh.name.startsWith("DBG_");
+  return meta?.cameraBackdrop === true;
 }
 
 export class Viewer {
@@ -68,6 +69,7 @@ export class Viewer {
   private selectedIds: string[] = [];
   private isolateMode = false;
   private readonly environment: EnvironmentController;
+  private readonly transmission: TransmissionBackdrop;
   /** Set by the app to receive the logical tree after each load (or null on reset). */
   onTree?: (tree: LogicalTree | null) => void;
   /** Set by the app to receive a viewport pick: `id` (null to clear), `additive` = shift held. */
@@ -96,6 +98,8 @@ export class Viewer {
     this.environment.setEnvironment(ENVIRONMENT_URL).catch((e) => {
       console.error("Failed to load environment:", e);
     });
+    // Lets transmissive (glass) materials refract the skybox instead of a black backdrop.
+    this.transmission = new TransmissionBackdrop(this.scene, this.camera);
     this.scene.onAfterRenderObservable.add(() => {
       const now = performance.now();
       if (now - this.lastPerfMs >= 300) {
@@ -119,6 +123,8 @@ export class Viewer {
     const container = await loadModelIntoScene(this.scene, source, loadOptions);
     this.current = container;
     frameCameraToMeshes(this.camera, this.modelMeshes());
+    // A transmissive material may have just created the transmission helper + its render target.
+    this.transmission.refresh();
     if (this.staticFrozen) setMeshesFrozen(this.modelMeshes(), true);
     this.applyWireframeMode();
     this.logical = LogicalScene.fromContainer(container);
@@ -358,6 +364,7 @@ export class Viewer {
   dispose(): void {
     this.stopPanningScale();
     this.disposeSelection();
+    this.transmission.dispose();
     this.environment.dispose();
     window.removeEventListener("resize", this.onResize);
     this.current?.dispose();
