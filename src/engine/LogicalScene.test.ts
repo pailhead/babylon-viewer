@@ -36,10 +36,95 @@ describe("LogicalScene", () => {
     const child = tree.nodes["GID-WALL"];
     expect(child.parentId).toBe("GID-STOREY");
     expect(child.selectable).toBe(true); // mesh with geometry
+    expect(child.visible).toBe(true);
 
     expect(logical.meshForId("GID-WALL")).toBe(wall);
     expect(logical.idForMesh(wall)).toBe("GID-WALL");
     expect(logical.meshForId("GID-STOREY")).toBeUndefined(); // not a selectable mesh
+
+    engine.dispose();
+  });
+
+  it("collects descendants and hides every node in a subtree", () => {
+    const engine = new NullEngine();
+    const scene = new Scene(engine);
+    const storey = new TransformNode("storey", scene);
+    const wall = CreateBox("wall", { size: 1 }, scene);
+    const opening = CreateBox("opening", { size: 1 }, scene);
+    tag(storey, "GID-STOREY", "IfcBuildingStorey", "Storey");
+    tag(wall, "GID-WALL", "IfcWall", "Wall");
+    tag(opening, "GID-OPENING", "IfcOpeningElement", "Opening");
+    wall.parent = storey;
+    opening.parent = wall;
+
+    const logical = LogicalScene.fromRoots([storey]);
+
+    expect(logical.descendantIds("GID-STOREY")).toEqual(["GID-STOREY", "GID-WALL", "GID-OPENING"]);
+
+    const hidden = logical.hideSubtree("GID-STOREY");
+
+    expect(hidden).toEqual(["GID-STOREY", "GID-WALL", "GID-OPENING"]);
+    expect(logical.tree.nodes["GID-STOREY"].visible).toBe(false);
+    expect(logical.tree.nodes["GID-WALL"].visible).toBe(false);
+    expect(logical.tree.nodes["GID-OPENING"].visible).toBe(false);
+    expect(storey.isEnabled()).toBe(false);
+    expect(wall.isEnabled()).toBe(false);
+    expect(opening.isEnabled()).toBe(false);
+
+    engine.dispose();
+  });
+
+  it("restores visibility for every node in a hidden subtree", () => {
+    const engine = new NullEngine();
+    const scene = new Scene(engine);
+    const storey = new TransformNode("storey", scene);
+    const wall = CreateBox("wall", { size: 1 }, scene);
+    const opening = CreateBox("opening", { size: 1 }, scene);
+    tag(storey, "GID-STOREY", "IfcBuildingStorey", "Storey");
+    tag(wall, "GID-WALL", "IfcWall", "Wall");
+    tag(opening, "GID-OPENING", "IfcOpeningElement", "Opening");
+    wall.parent = storey;
+    opening.parent = wall;
+
+    const logical = LogicalScene.fromRoots([storey]);
+    logical.hideSubtree("GID-STOREY");
+
+    const shown = logical.setSubtreeVisible("GID-STOREY", true);
+
+    expect(shown).toEqual(["GID-STOREY", "GID-WALL", "GID-OPENING"]);
+    expect(logical.tree.nodes["GID-STOREY"].visible).toBe(true);
+    expect(logical.tree.nodes["GID-WALL"].visible).toBe(true);
+    expect(logical.tree.nodes["GID-OPENING"].visible).toBe(true);
+    expect(storey.isEnabled()).toBe(true);
+    expect(wall.isEnabled()).toBe(true);
+    expect(opening.isEnabled()).toBe(true);
+
+    engine.dispose();
+  });
+
+  it("deletes a subtree and prunes parent/root references", () => {
+    const engine = new NullEngine();
+    const scene = new Scene(engine);
+    const storey = new TransformNode("storey", scene);
+    const wall = CreateBox("wall", { size: 1 }, scene);
+    const opening = CreateBox("opening", { size: 1 }, scene);
+    tag(storey, "GID-STOREY", "IfcBuildingStorey", "Storey");
+    tag(wall, "GID-WALL", "IfcWall", "Wall");
+    tag(opening, "GID-OPENING", "IfcOpeningElement", "Opening");
+    wall.parent = storey;
+    opening.parent = wall;
+
+    const logical = LogicalScene.fromRoots([storey]);
+
+    const deleted = logical.deleteSubtrees(["GID-WALL"]);
+
+    expect(deleted).toEqual(["GID-WALL", "GID-OPENING"]);
+    expect(logical.tree.rootIds).toEqual(["GID-STOREY"]);
+    expect(logical.tree.nodes["GID-STOREY"].childIds).toEqual([]);
+    expect(logical.tree.nodes["GID-WALL"]).toBeUndefined();
+    expect(logical.tree.nodes["GID-OPENING"]).toBeUndefined();
+    expect(wall.isDisposed()).toBe(true);
+    expect(opening.isDisposed()).toBe(true);
 
     engine.dispose();
   });

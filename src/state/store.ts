@@ -28,6 +28,8 @@ export interface ElementNode {
   childIds: string[];
   /** False for pure transform/group nodes (no geometry) — not pickable. */
   selectable: boolean;
+  /** Scene visibility tracked for hierarchy row state. Hidden rows remain listed. */
+  visible: boolean;
 }
 
 export interface LogicalTree {
@@ -72,6 +74,8 @@ interface ViewerState {
   selectElement: (id: string | null) => void;
   /** Add `id` if absent, remove it if present (shift-click path). */
   toggleSelection: (id: string) => void;
+  /** Remove ids that were hidden or deleted, keeping `selectedId` in sync. */
+  pruneSelection: (ids: string[]) => void;
   clearSelection: () => void;
   reset: () => void;
 }
@@ -114,6 +118,12 @@ export const useViewerStore = create<ViewerState>((set) => ({
       const selectedIds = s.selectedIds.includes(id)
         ? s.selectedIds.filter((x) => x !== id)
         : [...s.selectedIds, id];
+      return { selectedIds, selectedId: selectedIds[0] ?? null };
+    }),
+  pruneSelection: (ids) =>
+    set((s) => {
+      const remove = new Set(ids);
+      const selectedIds = s.selectedIds.filter((id) => !remove.has(id));
       return { selectedIds, selectedId: selectedIds[0] ?? null };
     }),
   clearSelection: () => set({ selectedIds: [], selectedId: null }),

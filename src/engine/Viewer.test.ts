@@ -36,4 +36,10 @@ describe("Viewer environment API", () => {
   it("exposes an environment intensity method for UI controls", () => {
     expect(typeof Viewer.prototype.setEnvironmentIntensity).toBe("function");
   });
+
+  it("exposes hierarchy subtree action methods for UI controls", () => {
+    expect(typeof Viewer.prototype.hideSubtree).toBe("function");
+    expect(typeof Viewer.prototype.setSubtreeVisible).toBe("function");
+    expect(typeof Viewer.prototype.deleteSubtrees).toBe("function");
+  });
 });

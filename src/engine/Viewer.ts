@@ -44,6 +44,7 @@ export class Viewer {
   private logical: LogicalScene | null = null;
   private selection: SelectionManager | null = null;
   private gizmo: GizmoController | null = null;
+  private selectedIds: string[] = [];
   private readonly environment: EnvironmentController;
   /** Set by the app to receive the logical tree after each load (or null on reset). */
   onTree?: (tree: LogicalTree | null) => void;
@@ -102,7 +103,7 @@ export class Viewer {
       releaseAfterEdit: (m) => this.releaseAfterEdit(m),
       onClear: () => this.onClearSelection?.(),
     });
-    this.onTree?.(this.logical.tree);
+    this.onTree?.(this.logical.snapshotTree());
   }
 
   /** Toggle geometry instancing. Hashes mesh geometry on the main thread, then collapses groups. */
@@ -162,11 +163,46 @@ export class Viewer {
 
   /** Drive the highlight + gizmo from the full selection set (empty → clear). */
   setSelection(ids: string[]): void {
+    this.selectedIds = [...ids];
     this.selection?.setSelection(ids);
     this.gizmo?.setSelection(ids);
   }
 
+  /** Hide one hierarchy node and every descendant; returns the affected ids. */
+  hideSubtree(id: string): string[] {
+    return this.setSubtreeVisible(id, false);
+  }
+
+  /** Show or hide one hierarchy node and every descendant; returns the affected ids. */
+  setSubtreeVisible(id: string, visible: boolean): string[] {
+    if (!this.logical) return [];
+    const affected = this.logical.descendantIds(id);
+    if (affected.length === 0) return [];
+    if (!visible) {
+      const hidden = new Set(affected);
+      this.setSelection(this.selectedIds.filter((selectedId) => !hidden.has(selectedId)));
+    }
+    const changedIds = this.logical.setSubtreeVisible(id, visible);
+    this.onTree?.(this.logical.snapshotTree());
+    return changedIds;
+  }
+
+  /** Delete hierarchy nodes and descendants; returns the removed ids. */
+  deleteSubtrees(ids: string[]): string[] {
+    if (!this.logical) return [];
+    const affected = new Set<string>();
+    for (const id of ids) {
+      for (const descendantId of this.logical.descendantIds(id)) affected.add(descendantId);
+    }
+    if (affected.size === 0) return [];
+    this.setSelection(this.selectedIds.filter((selectedId) => !affected.has(selectedId)));
+    const deletedIds = this.logical.deleteSubtrees(ids);
+    this.onTree?.(this.logical.snapshotTree());
+    return deletedIds;
+  }
+
   private disposeSelection(): void {
+    this.selectedIds = [];
     this.gizmo?.dispose();
     this.gizmo = null;
     this.selection?.dispose();

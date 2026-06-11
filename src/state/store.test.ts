@@ -65,8 +65,8 @@ describe("viewer store — hierarchy slice", () => {
     const tree = {
       rootIds: ["a"],
       nodes: {
-        a: { id: "a", name: "A", parentId: null, childIds: ["b"], selectable: false },
-        b: { id: "b", name: "B", parentId: "a", childIds: [], selectable: true },
+        a: { id: "a", name: "A", parentId: null, childIds: ["b"], selectable: false, visible: true },
+        b: { id: "b", name: "B", parentId: "a", childIds: [], selectable: true, visible: true },
       },
     };
     useViewerStore.getState().setTree(tree);
@@ -173,5 +173,16 @@ describe("viewer store — multi-select slice", () => {
     useViewerStore.getState().reset();
     expect(useViewerStore.getState().selectedIds).toEqual([]);
     expect(useViewerStore.getState().selectedId).toBeNull();
+  });
+
+  it("pruneSelection removes hidden or deleted ids and keeps selectedId in sync", () => {
+    useViewerStore.getState().selectElement("a");
+    useViewerStore.getState().toggleSelection("b");
+    useViewerStore.getState().toggleSelection("c");
+
+    useViewerStore.getState().pruneSelection(["a", "c"]);
+
+    expect(useViewerStore.getState().selectedIds).toEqual(["b"]);
+    expect(useViewerStore.getState().selectedId).toBe("b");
   });
 });

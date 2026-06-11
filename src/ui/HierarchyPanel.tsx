@@ -54,7 +54,35 @@ const list: CSSProperties = {
   flex: 1,
 };
 
-export function HierarchyPanel() {
+const rowActions: CSSProperties = {
+  display: "flex",
+  alignItems: "center",
+  gap: 2,
+  marginLeft: 4,
+  flexShrink: 0,
+};
+
+const actionButton: CSSProperties = {
+  width: 20,
+  height: 20,
+  display: "inline-flex",
+  alignItems: "center",
+  justifyContent: "center",
+  padding: 0,
+  border: "none",
+  borderRadius: 4,
+  background: "transparent",
+  color: theme.textDim,
+  cursor: "pointer",
+};
+
+interface HierarchyPanelProps {
+  onHide?: (id: string) => void;
+  onVisibilityChange?: (id: string, visible: boolean) => void;
+  onDelete?: (id: string) => void;
+}
+
+export function HierarchyPanel({ onHide, onVisibilityChange, onDelete }: HierarchyPanelProps = {}) {
   const tree = useViewerStore((s) => s.tree);
   const selectedId = useViewerStore((s) => s.selectedId);
   const selectElement = useViewerStore((s) => s.selectElement);
@@ -109,18 +137,21 @@ export function HierarchyPanel() {
       {open && (
         <div style={list}>
           {rows.map(({ id, depth }) => (
-            <Row
+            <HierarchyRow
               key={id}
               node={tree.nodes[id]}
               depth={depth}
               selected={selectedIds.includes(id)}
               expanded={expanded.has(id)}
               onSelect={(e) => {
-                if (!tree.nodes[id].selectable) return;
+                if (!tree.nodes[id].selectable || !tree.nodes[id].visible) return;
                 if (e.shiftKey) toggleSelection(id);
                 else selectElement(id);
               }}
               onToggle={() => toggle(id)}
+              onHide={onHide}
+              onVisibilityChange={onVisibilityChange}
+              onDelete={onDelete}
               registerRef={(el) => {
                 if (el) rowRefs.current.set(id, el);
                 else rowRefs.current.delete(id);
@@ -133,13 +164,16 @@ export function HierarchyPanel() {
   );
 }
 
-function Row({
+export function HierarchyRow({
   node,
   depth,
   selected,
   expanded,
   onSelect,
   onToggle,
+  onHide,
+  onVisibilityChange,
+  onDelete,
   registerRef,
 }: {
   node: ElementNode;
@@ -148,56 +182,142 @@ function Row({
   expanded: boolean;
   onSelect: (e: MouseEvent) => void;
   onToggle: () => void;
+  onHide?: (id: string) => void;
+  onVisibilityChange?: (id: string, visible: boolean) => void;
+  onDelete?: (id: string) => void;
   registerRef: (el: HTMLDivElement | null) => void;
 }) {
   const [hover, setHover] = useState(false);
   const hasChildren = node.childIds.length > 0;
+  const visible = node.visible !== false;
   const tip = node.ifcType ? `${node.name} · ${node.ifcType.replace(/^Ifc/, "")}` : node.name;
   return (
     <Tooltip label={tip} side="right">
-    <div
-      ref={registerRef}
-      onClick={onSelect}
-      onMouseEnter={() => setHover(true)}
-      onMouseLeave={() => setHover(false)}
-      style={{
-        display: "flex",
-        alignItems: "center",
-        paddingLeft: 6 + depth * 14,
-        paddingRight: 6,
-        height: 22,
-        borderRadius: 5,
-        cursor: node.selectable ? "pointer" : "default",
-        background: selected ? theme.accentSoft : hover ? theme.buttonHover : undefined,
-        color: selected ? theme.accent : node.selectable ? theme.text : theme.textFaint,
-        whiteSpace: "nowrap",
-        userSelect: "none",
-      }}
-    >
-      <span
-        onClick={(e) => {
-          if (hasChildren) {
-            e.stopPropagation();
-            onToggle();
-          }
-        }}
+      <div
+        ref={registerRef}
+        onClick={onSelect}
+        onMouseEnter={() => setHover(true)}
+        onMouseLeave={() => setHover(false)}
         style={{
-          display: "inline-block",
-          width: 14,
-          flexShrink: 0,
-          color: theme.textDim,
-          cursor: hasChildren ? "pointer" : "default",
+          display: "flex",
+          alignItems: "center",
+          paddingLeft: 6 + depth * 14,
+          paddingRight: 4,
+          height: 24,
+          borderRadius: 5,
+          cursor: node.selectable && visible ? "pointer" : "default",
+          background: selected ? theme.accentSoft : hover ? theme.buttonHover : undefined,
+          color: selected ? theme.accent : node.selectable && visible ? theme.text : theme.textFaint,
+          opacity: visible ? 1 : 0.55,
+          whiteSpace: "nowrap",
+          userSelect: "none",
         }}
       >
-        {hasChildren ? (expanded ? "▾" : "▸") : ""}
-      </span>
-      <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{node.name}</span>
-      {node.ifcType && (
-        <span style={{ color: "#6cf", marginLeft: 6, flexShrink: 0 }}>
-          {node.ifcType.replace(/^Ifc/, "")}
+        <span
+          onClick={(e) => {
+            if (hasChildren) {
+              e.stopPropagation();
+              onToggle();
+            }
+          }}
+          style={{
+            display: "inline-block",
+            width: 14,
+            flexShrink: 0,
+            color: theme.textDim,
+            cursor: hasChildren ? "pointer" : "default",
+          }}
+        >
+          {hasChildren ? (expanded ? "▾" : "▸") : ""}
         </span>
-      )}
-    </div>
+        <span style={{ overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 }}>{node.name}</span>
+        {node.ifcType && (
+          <span style={{ color: "#6cf", marginLeft: 6, flexShrink: 0 }}>
+            {node.ifcType.replace(/^Ifc/, "")}
+          </span>
+        )}
+        <span style={rowActions}>
+          {(onVisibilityChange || onHide) && (
+            <button
+              type="button"
+              aria-label={visible ? `Hide ${node.name}` : `Show ${node.name}`}
+              title={visible ? `Hide ${node.name}` : `Show ${node.name}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                if (onVisibilityChange) onVisibilityChange(node.id, !visible);
+                else if (visible) onHide?.(node.id);
+              }}
+              style={{
+                ...actionButton,
+                color: visible ? theme.textDim : theme.text,
+                cursor: "pointer",
+              }}
+            >
+              {visible ? <EyeIcon /> : <EyeOffIcon />}
+            </button>
+          )}
+          {onDelete && (
+            <button
+              type="button"
+              aria-label={`Delete ${node.name}`}
+              title={`Delete ${node.name}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                onDelete(node.id);
+              }}
+              style={actionButton}
+            >
+              <TrashIcon />
+            </button>
+          )}
+        </span>
+      </div>
     </Tooltip>
+  );
+}
+
+function EyeIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path
+        d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" strokeWidth="2" />
+    </svg>
+  );
+}
+
+function EyeOffIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path
+        d="M3 3l18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.5 5.4A9.9 9.9 0 0 1 12 5c6 0 9.5 7 9.5 7a17.8 17.8 0 0 1-3.1 4.1M6.7 6.7C3.9 8.5 2.5 12 2.5 12S6 19 12 19c1 0 1.9-.2 2.7-.5"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function TrashIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path
+        d="M4 7h16M10 11v6M14 11v6M6 7l1 14h10l1-14M9 7V4h6v3"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
   );
 }

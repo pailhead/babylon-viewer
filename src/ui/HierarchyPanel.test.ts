@@ -1,0 +1,68 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { Provider as TooltipProvider } from "@radix-ui/react-tooltip";
+import { describe, expect, it, vi } from "vitest";
+import type { ElementNode } from "../state/store";
+import { HierarchyRow } from "./HierarchyPanel";
+
+const node: ElementNode = {
+  id: "wall",
+  name: "Wall",
+  parentId: null,
+  childIds: [],
+  selectable: true,
+  visible: true,
+};
+
+const hiddenNode: ElementNode = {
+  ...node,
+  visible: false,
+};
+
+describe("HierarchyPanel", () => {
+  it("renders hide and delete row actions", () => {
+    const html = renderToStaticMarkup(
+      createElement(
+        TooltipProvider,
+        null,
+        createElement(HierarchyRow, {
+          node,
+          depth: 0,
+          selected: false,
+          expanded: false,
+          onSelect: vi.fn(),
+          onToggle: vi.fn(),
+          onHide: vi.fn(),
+          onDelete: vi.fn(),
+          registerRef: vi.fn(),
+        }),
+      ),
+    );
+
+    expect(html).toContain('aria-label="Hide Wall"');
+    expect(html).toContain('aria-label="Delete Wall"');
+  });
+
+  it("renders a show action for hidden rows", () => {
+    const html = renderToStaticMarkup(
+      createElement(
+        TooltipProvider,
+        null,
+        createElement(HierarchyRow, {
+          node: hiddenNode,
+          depth: 0,
+          selected: false,
+          expanded: false,
+          onSelect: vi.fn(),
+          onToggle: vi.fn(),
+          onVisibilityChange: vi.fn(),
+          onDelete: vi.fn(),
+          registerRef: vi.fn(),
+        }),
+      ),
+    );
+
+    expect(html).toContain('aria-label="Show Wall"');
+    expect(html).not.toContain("disabled");
+  });
+});

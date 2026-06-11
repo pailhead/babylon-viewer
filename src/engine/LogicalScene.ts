@@ -33,10 +33,12 @@ function realRoots(roots: Node[]): Node[] {
 export class LogicalScene {
   readonly tree: LogicalTree;
   private readonly meshById: Map<string, AbstractMesh>;
+  private readonly nodeById: Map<string, Node>;
 
-  private constructor(tree: LogicalTree, meshById: Map<string, AbstractMesh>) {
+  private constructor(tree: LogicalTree, meshById: Map<string, AbstractMesh>, nodeById: Map<string, Node>) {
     this.tree = tree;
     this.meshById = meshById;
+    this.nodeById = nodeById;
   }
 
   static fromContainer(container: AssetContainer): LogicalScene {
@@ -46,6 +48,7 @@ export class LogicalScene {
   static fromRoots(roots: Node[]): LogicalScene {
     const nodes: Record<string, ElementNode> = {};
     const meshById = new Map<string, AbstractMesh>();
+    const nodeById = new Map<string, Node>();
 
     const visit = (node: Node, parentId: string | null): string => {
       const id = idOf(node);
@@ -59,13 +62,15 @@ export class LogicalScene {
         parentId,
         childIds,
         selectable,
+        visible: true,
       };
+      nodeById.set(id, node);
       if (selectable) meshById.set(id, node as AbstractMesh);
       return id;
     };
 
     const rootIds = realRoots(roots).map((n) => visit(n, null));
-    return new LogicalScene({ rootIds, nodes }, meshById);
+    return new LogicalScene({ rootIds, nodes }, meshById, nodeById);
   }
 
   meshForId(id: string): AbstractMesh | undefined {
@@ -77,7 +82,75 @@ export class LogicalScene {
     return this.meshById.has(id) ? id : null;
   }
 
+  descendantIds(id: string): string[] {
+    const ids: string[] = [];
+    const visit = (currentId: string) => {
+      const node = this.tree.nodes[currentId];
+      if (!node) return;
+      ids.push(currentId);
+      for (const childId of node.childIds) visit(childId);
+    };
+    visit(id);
+    return ids;
+  }
+
+  hideSubtree(id: string): string[] {
+    return this.setSubtreeVisible(id, false);
+  }
+
+  setSubtreeVisible(id: string, visible: boolean): string[] {
+    const ids = this.descendantIds(id);
+    for (const nodeId of ids) {
+      const node = this.tree.nodes[nodeId];
+      if (node) node.visible = visible;
+      this.nodeById.get(nodeId)?.setEnabled(visible);
+    }
+    return ids;
+  }
+
+  deleteSubtrees(ids: string[]): string[] {
+    const removed = new Set<string>();
+    for (const id of ids) {
+      for (const descendantId of this.descendantIds(id)) removed.add(descendantId);
+    }
+    if (removed.size === 0) return [];
+
+    const removedIds = [...removed];
+    const topIds = removedIds.filter((id) => {
+      const parentId = this.tree.nodes[id]?.parentId;
+      return !parentId || !removed.has(parentId);
+    });
+
+    this.tree.rootIds = this.tree.rootIds.filter((id) => !removed.has(id));
+    for (const node of Object.values(this.tree.nodes)) {
+      if (removed.has(node.id)) continue;
+      node.childIds = node.childIds.filter((id) => !removed.has(id));
+    }
+
+    for (const id of topIds) {
+      const node = this.nodeById.get(id);
+      if (node && !node.isDisposed()) node.dispose();
+    }
+
+    for (const id of removedIds) {
+      delete this.tree.nodes[id];
+      this.meshById.delete(id);
+      this.nodeById.delete(id);
+    }
+
+    return removedIds;
+  }
+
+  snapshotTree(): LogicalTree {
+    const nodes: Record<string, ElementNode> = {};
+    for (const [id, node] of Object.entries(this.tree.nodes)) {
+      nodes[id] = { ...node, childIds: [...node.childIds] };
+    }
+    return { rootIds: [...this.tree.rootIds], nodes };
+  }
+
   dispose(): void {
     this.meshById.clear();
+    this.nodeById.clear();
   }
 }

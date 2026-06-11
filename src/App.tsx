@@ -3,6 +3,7 @@ import { ViewportCanvas } from "./ui/ViewportCanvas";
 import { PerfHud } from "./ui/PerfHud";
 import { SceneToolbar } from "./ui/SceneToolbar";
 import { HierarchyPanel } from "./ui/HierarchyPanel";
+import { applyHierarchyDelete, applyHierarchyVisibilityChange, isEditableTarget } from "./ui/hierarchyActions";
 import { useViewerStore, type ModelId } from "./state/store";
 import { DEFAULT_ENV_MAP_ID, ENV_MAP_URLS, MODEL_URLS, type EnvMapId } from "./assets";
 import type { Viewer } from "./engine/Viewer";
@@ -14,6 +15,43 @@ export function App() {
   useEffect(() => {
     viewerRef.current?.setSelection(selectedIds);
   }, [selectedIds]);
+
+  function handleHierarchyVisibilityChange(id: string, visible: boolean) {
+    const viewer = viewerRef.current;
+    if (!viewer) return;
+    const store = useViewerStore.getState();
+    applyHierarchyVisibilityChange(
+      (targetId, targetVisible) => viewer.setSubtreeVisible(targetId, targetVisible),
+      store.pruneSelection,
+      id,
+      visible,
+    );
+  }
+
+  function handleHierarchyDelete(ids: string[]) {
+    const viewer = viewerRef.current;
+    if (!viewer) return;
+    const store = useViewerStore.getState();
+    applyHierarchyDelete(
+      (message) => window.confirm(message),
+      store.tree,
+      (targetIds) => viewer.deleteSubtrees(targetIds),
+      store.pruneSelection,
+      ids,
+    );
+  }
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Backspace" || isEditableTarget(e.target)) return;
+      const ids = useViewerStore.getState().selectedIds;
+      if (ids.length === 0) return;
+      e.preventDefault();
+      handleHierarchyDelete(ids);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   //TODO: Move out of body
   async function handlePick(id: ModelId) {
@@ -102,7 +140,10 @@ export function App() {
 
   return (
     <div style={{ height: "100%", width: "100%", position: "relative" }}>
-      <HierarchyPanel />
+      <HierarchyPanel
+        onVisibilityChange={handleHierarchyVisibilityChange}
+        onDelete={(id) => handleHierarchyDelete([id])}
+      />
       <SceneToolbar
         onUpload={handleUpload}
         onPick={handlePick}
