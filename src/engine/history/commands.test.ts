@@ -5,7 +5,7 @@ import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import type { Node } from "@babylonjs/core/node";
 import { LogicalScene } from "../LogicalScene";
-import { VisibilityCommand, DeleteCommand } from "./commands";
+import { VisibilityCommand, DeleteCommand, TransformCommand, readWorldTransform, isMeaningfulTransform } from "./commands";
 
 function tag(node: Node, globalId: string): void {
   node.metadata = { gltf: { extras: { GlobalId: globalId, IfcType: "IfcWall", Name: globalId } } };
@@ -63,6 +63,52 @@ describe("DeleteCommand", () => {
 
     expect(command.affectedIds).toEqual(["GID-WALL"]);
 
+    engine.dispose();
+  });
+});
+
+describe("TransformCommand", () => {
+  it("restores the before-world-transform on undo and re-applies after on redo", () => {
+    const engine = new NullEngine();
+    const scene = new Scene(engine);
+    const parent = new TransformNode("p", scene);
+    parent.position.set(1, 0, 0);
+    const mesh = CreateBox("m", { size: 1 }, scene);
+    mesh.parent = parent;
+    mesh.position.set(0, 0, 0);
+
+    const before = readWorldTransform(mesh); // world y = 0
+    mesh.position.set(0, 5, 0);
+    const after = readWorldTransform(mesh); // world y = 5
+
+    const command = new TransformCommand(
+      [{ mesh, before, after }],
+      () => {},
+      () => {},
+      "Move 1 object",
+      ["m-id"],
+    );
+
+    command.undo();
+    mesh.computeWorldMatrix(true);
+    expect(mesh.getAbsolutePosition().x).toBeCloseTo(1); // parent offset preserved
+    expect(mesh.getAbsolutePosition().y).toBeCloseTo(0);
+
+    command.redo();
+    mesh.computeWorldMatrix(true);
+    expect(mesh.getAbsolutePosition().y).toBeCloseTo(5);
+
+    expect(command.affectedIds).toEqual(["m-id"]);
+    engine.dispose();
+  });
+
+  it("isMeaningfulTransform ignores sub-epsilon moves", () => {
+    const engine = new NullEngine();
+    const scene = new Scene(engine);
+    const mesh = CreateBox("m", { size: 1 }, scene);
+    const before = readWorldTransform(mesh);
+    const after = readWorldTransform(mesh);
+    expect(isMeaningfulTransform([{ mesh, before, after }])).toBe(false);
     engine.dispose();
   });
 });
