@@ -43,6 +43,8 @@ export interface ElementNode {
   selectable: boolean;
   /** Scene visibility tracked for hierarchy row state. Hidden rows remain listed. */
   visible: boolean;
+  /** True when the mesh has an editable (PBR) material, so its row shows the material icon. */
+  hasMaterial?: boolean;
 }
 
 export interface LogicalTree {
