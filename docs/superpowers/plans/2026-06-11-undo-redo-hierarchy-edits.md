@@ -2,13 +2,15 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Add undo/redo for hierarchy transform, delete, and visibility edits via a generic command + history stack, with ⌘/Ctrl+Z / ⌘/Ctrl+Shift+Z and toolbar buttons.
+**Goal:** Add undo/redo for hierarchy transform, delete, visibility, and material edits via a generic command + history stack, with ⌘/Ctrl+Z / ⌘/Ctrl+Shift+Z and toolbar buttons.
 
-**Architecture:** A `History` two-stack command store owned by `Viewer`. Each edit becomes a `Command` (undo/redo/optional dispose) built at the existing Viewer mutation sites. Delete is reworked from dispose-immediately to soft-delete + retain (`LogicalScene.detachSubtrees`/`restoreSubtrees`/`disposeRemoved`) so it can be reversed; real disposal happens only when a delete command is evicted from the bottom of the undo stack. Transform captures each mesh's world TRS at gizmo drag-start/end. The React store mirrors `canUndo/canRedo` for button state; undo/redo re-select affected nodes through the existing store→viewer selection path.
+**Architecture:** A `History` two-stack command store owned by `Viewer`. Each edit becomes a `Command` (undo/redo/optional dispose) built at the existing Viewer mutation sites. Delete is reworked from dispose-immediately to soft-delete + retain (`LogicalScene.detachSubtrees`/`restoreSubtrees`/`disposeRemoved`) so it can be reversed; real disposal happens only when a delete command is evicted from the bottom of the undo stack. Transform captures each mesh's world TRS at gizmo drag-start/end. The React store mirrors `canUndo/canRedo` for button state; undo/redo re-select affected nodes through the existing store→viewer selection path. Material edits (live changes to a shared PBR material from the hierarchy row popover) are grouped into one `MaterialCommand` per popover open→close session.
 
 **Tech Stack:** TypeScript, Babylon.js (`@babylonjs/core` v7), React 18, Zustand v4, Vitest v2 (NullEngine for headless engine tests).
 
 **Spec:** [docs/superpowers/specs/2026-06-11-undo-redo-hierarchy-edits-design.md](../specs/2026-06-11-undo-redo-hierarchy-edits-design.md)
+
+**Baseline:** Refreshed against worktree commit `0f01b11` (after the material-editor merge). Verified unchanged vs. the original draft and so Tasks 1–13 apply as written: `GizmoController.ts`, `LogicalScene.deleteSubtrees`, and the `setSubtreeVisible`/`deleteSubtrees` bodies of `Viewer.ts`. Note `store.wireframe` became `wireframeMode` (a view mode — NOT undoable, ignore it), and `ElementNode` gained `hasMaterial?` (carried for free by the `{...node}` spread in `RemovedRecord`). Material editing (`materialEditing.ts`, `Viewer.getMaterialState`/`setMaterialProperty`, `MaterialEditorPopover`) is now present; **Tasks 14–16** add its undo. Texture *assignment* is not wired at this baseline, so material undo covers the five PBR value props only.
 
 **Conventions (read before starting):**
 - Run all tests: `npm test`. Run one file: `npx vitest run <path>`. Typecheck: `npx tsc -b`.
@@ -22,7 +24,7 @@
 **New files:**
 - `src/engine/history/History.ts` — `Command` + `HistoryState` interfaces and the `History` two-stack store. No Babylon imports; pure and unit-testable.
 - `src/engine/history/History.test.ts` — history stack semantics.
-- `src/engine/history/commands.ts` — `VisibilityCommand`, `DeleteCommand`, `TransformCommand`, and the world-transform helpers.
+- `src/engine/history/commands.ts` — `VisibilityCommand`, `DeleteCommand`, `TransformCommand`, `MaterialCommand`, and the world-transform + material-snapshot helpers.
 - `src/engine/history/commands.test.ts` — per-command undo/redo round-trips.
 - `src/ui/historyShortcuts.ts` — `isUndoShortcut` / `isRedoShortcut` keyboard predicates.
 - `src/ui/historyShortcuts.test.ts` — shortcut predicate tests.
@@ -41,6 +43,9 @@
 - `src/ui/SceneToolbar.test.ts` — `HistoryToolButtons` render test.
 - `src/ui/hierarchyActions.ts` — drop "This cannot be undone." from delete copy.
 - `src/ui/hierarchyActions.test.ts` — update the copy assertions.
+- `src/ui/MaterialEditorPopover.tsx` (Task 16) — `onEditBegin`/`onEditCommit`, fired on popover open/close.
+- `src/ui/HierarchyPanel.tsx` (Task 16) — thread material edit begin/commit callbacks to the row popover.
+- (`src/engine/Viewer.ts` also gains `beginMaterialEdit`/`commitMaterialEdit` in Task 15; `src/App.tsx` gains the material session handlers in Task 16.)
 
 ---
 
@@ -1743,7 +1748,364 @@ git commit -m "feat: drop 'cannot be undone' from delete confirmation copy"
 
 ---
 
-## Task 14: Full verification
+## Task 14: MaterialCommand
+
+**Files:**
+- Modify: `src/engine/history/commands.ts`
+- Test: `src/engine/history/commands.test.ts`
+
+- [ ] **Step 1: Write the failing test**
+
+Add to `src/engine/history/commands.test.ts` — extend the imports and add a describe block:
+
+```ts
+import { applyMaterialProperty, type EditableMaterial } from "../materialEditing";
+import { MaterialCommand, readMaterialSnapshot, materialSnapshotsEqual } from "./commands";
+```
+
+```ts
+function fakeMaterial(overrides: Partial<EditableMaterial> = {}): EditableMaterial {
+  return {
+    name: "Concrete",
+    albedoColor: { r: 1, g: 1, b: 1 },
+    emissiveColor: { r: 0, g: 0, b: 0 },
+    metallic: 0,
+    roughness: 0.9,
+    alpha: 1,
+    ...overrides,
+  };
+}
+
+describe("MaterialCommand", () => {
+  it("round-trips a material edit via before/after snapshots", () => {
+    const mat = fakeMaterial();
+    const before = readMaterialSnapshot(mat);
+    applyMaterialProperty(mat, "metallic", 0.8);
+    applyMaterialProperty(mat, "baseColor", "#000000");
+    const after = readMaterialSnapshot(mat);
+
+    const command = new MaterialCommand(mat, before, after, ["GID-WALL"], "Edit material of Wall");
+    command.undo();
+    expect(mat.metallic).toBe(0);
+    expect(mat.albedoColor).toEqual({ r: 1, g: 1, b: 1 });
+
+    command.redo();
+    expect(mat.metallic).toBeCloseTo(0.8);
+    expect(mat.albedoColor.r).toBeCloseTo(0);
+    expect(command.affectedIds).toEqual(["GID-WALL"]);
+  });
+
+  it("materialSnapshotsEqual detects whether anything changed", () => {
+    const mat = fakeMaterial();
+    const a = readMaterialSnapshot(mat);
+    expect(materialSnapshotsEqual(a, readMaterialSnapshot(mat))).toBe(true);
+    applyMaterialProperty(mat, "roughness", 0.1);
+    expect(materialSnapshotsEqual(a, readMaterialSnapshot(mat))).toBe(false);
+  });
+});
+```
+
+- [ ] **Step 2: Run test to verify it fails**
+
+Run: `npx vitest run src/engine/history/commands.test.ts`
+Expected: FAIL — `MaterialCommand` / `readMaterialSnapshot` not exported.
+
+- [ ] **Step 3: Write the implementation**
+
+In `src/engine/history/commands.ts`, add imports:
+
+```ts
+import { applyMaterialProperty, readMaterialState } from "../materialEditing";
+import type { EditableMaterial, MaterialState } from "../materialEditing";
+```
+
+Add the snapshot helpers and command:
+
+```ts
+export type MaterialSnapshot = Pick<MaterialState, "baseColor" | "metallic" | "roughness" | "emissive" | "alpha">;
+
+/** Read the five editable PBR value props into a plain snapshot. */
+export function readMaterialSnapshot(material: EditableMaterial): MaterialSnapshot {
+  const s = readMaterialState(material, 0);
+  return { baseColor: s.baseColor, metallic: s.metallic, roughness: s.roughness, emissive: s.emissive, alpha: s.alpha };
+}
+
+function applyMaterialSnapshot(material: EditableMaterial, snap: MaterialSnapshot): void {
+  applyMaterialProperty(material, "baseColor", snap.baseColor);
+  applyMaterialProperty(material, "emissive", snap.emissive);
+  applyMaterialProperty(material, "metallic", snap.metallic);
+  applyMaterialProperty(material, "roughness", snap.roughness);
+  applyMaterialProperty(material, "alpha", snap.alpha);
+}
+
+export function materialSnapshotsEqual(a: MaterialSnapshot, b: MaterialSnapshot): boolean {
+  return (
+    a.baseColor === b.baseColor &&
+    a.metallic === b.metallic &&
+    a.roughness === b.roughness &&
+    a.emissive === b.emissive &&
+    a.alpha === b.alpha
+  );
+}
+
+/** Restore/re-apply one popover-session's worth of edits to a shared PBR material.
+ *  Operates on the Babylon-free EditableMaterial type, so it is unit-testable. */
+export class MaterialCommand implements Command {
+  constructor(
+    private readonly material: EditableMaterial,
+    private readonly before: MaterialSnapshot,
+    private readonly after: MaterialSnapshot,
+    readonly affectedIds: string[],
+    readonly label: string,
+  ) {}
+
+  redo(): void {
+    applyMaterialSnapshot(this.material, this.after);
+  }
+
+  undo(): void {
+    applyMaterialSnapshot(this.material, this.before);
+  }
+}
+```
+
+- [ ] **Step 4: Run test to verify it passes**
+
+Run: `npx vitest run src/engine/history/commands.test.ts`
+Expected: PASS.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add src/engine/history/commands.ts src/engine/history/commands.test.ts
+git commit -m "feat: add MaterialCommand for material-property undo"
+```
+
+---
+
+## Task 15: Viewer material edit capture (begin/commit → MaterialCommand)
+
+**Files:**
+- Modify: `src/engine/Viewer.ts`
+- Test: `src/engine/Viewer.test.ts`
+
+**Context:** Material edits are live — the popover writes every slider/colour change
+straight to the shared material via `setMaterialProperty`. We group a whole popover
+session into one undo step: snapshot on open (`beginMaterialEdit`), push one command on
+close (`commitMaterialEdit`). Depends on Task 7 (`this.history`, `this.nodeLabel`,
+`afterHistoryApply` re-selection) and Task 14 (`MaterialCommand`).
+
+- [ ] **Step 1: Write the failing test**
+
+In `src/engine/Viewer.test.ts`, add to the `describe("Viewer environment API", ...)` block:
+
+```ts
+  it("exposes material edit session methods for undoable material edits", () => {
+    expect(typeof Viewer.prototype.beginMaterialEdit).toBe("function");
+    expect(typeof Viewer.prototype.commitMaterialEdit).toBe("function");
+  });
+```
+
+- [ ] **Step 2: Run test to verify it fails**
+
+Run: `npx vitest run src/engine/Viewer.test.ts`
+Expected: FAIL — `beginMaterialEdit` / `commitMaterialEdit` are not functions.
+
+- [ ] **Step 3: Add imports and the pending-material field**
+
+In `src/engine/Viewer.ts`, extend the commands import (from Task 7/8) to add the material symbols:
+
+```ts
+import { readMaterialSnapshot, materialSnapshotsEqual, MaterialCommand, type MaterialSnapshot } from "./history/commands";
+```
+
+Add `EditableMaterial` to the existing `materialEditing` type import:
+
+```ts
+import type { MaterialState, MaterialProp, EditableMaterial } from "./materialEditing";
+```
+
+Add a field next to the other private fields:
+
+```ts
+  private pendingMaterial: { id: string; material: EditableMaterial; before: MaterialSnapshot } | null = null;
+```
+
+- [ ] **Step 4: Add begin/commit methods**
+
+In `src/engine/Viewer.ts`, add these methods right after `setMaterialProperty`:
+
+```ts
+  /** Start a material edit session: snapshot the material so the popover's live
+   *  edits can be grouped into one undo step on commit. */
+  beginMaterialEdit(id: string): void {
+    const material = this.logical?.meshForId(id)?.material;
+    if (!material || !isEditableMaterial(material)) {
+      this.pendingMaterial = null;
+      return;
+    }
+    this.pendingMaterial = { id, material, before: readMaterialSnapshot(material) };
+  }
+
+  /** End a material edit session: if anything changed, push one MaterialCommand. */
+  commitMaterialEdit(id: string): void {
+    const pending = this.pendingMaterial;
+    this.pendingMaterial = null;
+    if (!pending || pending.id !== id) return;
+    const after = readMaterialSnapshot(pending.material);
+    if (materialSnapshotsEqual(pending.before, after)) return;
+    const label = `Edit material of ${this.nodeLabel(pending.id)}`;
+    this.history.push(new MaterialCommand(pending.material, pending.before, after, [pending.id], label));
+  }
+```
+
+Also clear the pending session in `disposeSelection` (add right after `this.selectedIds = [];`):
+
+```ts
+    this.pendingMaterial = null;
+```
+
+- [ ] **Step 5: Run test + typecheck**
+
+Run: `npx vitest run src/engine/Viewer.test.ts`
+Expected: PASS.
+
+Run: `npx tsc -b`
+Expected: no errors.
+
+- [ ] **Step 6: Commit**
+
+```bash
+git add src/engine/Viewer.ts src/engine/Viewer.test.ts
+git commit -m "feat: capture material edits into the history stack"
+```
+
+---
+
+## Task 16: Wire material edit sessions (popover → App → Viewer)
+
+**Files:**
+- Modify: `src/ui/MaterialEditorPopover.tsx`
+- Modify: `src/ui/HierarchyPanel.tsx`
+- Modify: `src/App.tsx`
+
+This task is UI glue: the Radix popover's open/close drives `beginMaterialEdit` /
+`commitMaterialEdit`. The popover open state isn't observable in the project's
+static-markup test harness, so this task is verified by keeping the existing component
+tests green + `tsc -b` + the manual smoke in Task 17. The undo logic itself is unit-tested
+in Task 14.
+
+- [ ] **Step 1: Add begin/commit callbacks to MaterialEditorPopover**
+
+In `src/ui/MaterialEditorPopover.tsx`, extend the props (add `onEditBegin`/`onEditCommit`):
+
+```tsx
+export function MaterialEditorPopover({
+  nodeId,
+  nodeName,
+  getState,
+  onChange,
+  onEditBegin,
+  onEditCommit,
+}: {
+  nodeId: string;
+  nodeName: string;
+  getState: (id: string) => MaterialState | null;
+  onChange: (id: string, prop: MaterialProp, value: number | string) => void;
+  onEditBegin?: (id: string) => void;
+  onEditCommit?: (id: string) => void;
+}) {
+```
+
+Replace `handleOpenChange` so it brackets the session:
+
+```tsx
+  function handleOpenChange(open: boolean) {
+    if (open) {
+      onEditBegin?.(nodeId);
+      setState(getState(nodeId));
+    } else {
+      onEditCommit?.(nodeId);
+      setState(null);
+    }
+  }
+```
+
+- [ ] **Step 2: Thread the callbacks through HierarchyPanel and HierarchyRow**
+
+In `src/ui/HierarchyPanel.tsx`, add to the `HierarchyPanelProps` interface:
+
+```ts
+  onMaterialEditBegin?: (id: string) => void;
+  onMaterialEditCommit?: (id: string) => void;
+```
+
+Destructure `onMaterialEditBegin, onMaterialEditCommit` in the `HierarchyPanel({ ... })` signature, and pass them to each `<HierarchyRow>`:
+
+```tsx
+              onMaterialEditBegin={onMaterialEditBegin}
+              onMaterialEditCommit={onMaterialEditCommit}
+```
+
+In `HierarchyRow`'s props type, add:
+
+```ts
+  onMaterialEditBegin?: (id: string) => void;
+  onMaterialEditCommit?: (id: string) => void;
+```
+
+Destructure `onMaterialEditBegin, onMaterialEditCommit` in `HierarchyRow`, and forward them to `<MaterialEditorPopover>`:
+
+```tsx
+            <MaterialEditorPopover
+              nodeId={node.id}
+              nodeName={node.name}
+              getState={getMaterialState}
+              onChange={onMaterialChange}
+              onEditBegin={onMaterialEditBegin}
+              onEditCommit={onMaterialEditCommit}
+            />
+```
+
+- [ ] **Step 3: Wire the App handlers**
+
+In `src/App.tsx`, add handlers right after `handleMaterialChange`:
+
+```ts
+  function handleMaterialEditBegin(id: string) {
+    viewerRef.current?.beginMaterialEdit(id);
+  }
+
+  function handleMaterialEditCommit(id: string) {
+    viewerRef.current?.commitMaterialEdit(id);
+  }
+```
+
+Pass them to the `<HierarchyPanel ... />` element:
+
+```tsx
+        onMaterialEditBegin={handleMaterialEditBegin}
+        onMaterialEditCommit={handleMaterialEditCommit}
+```
+
+- [ ] **Step 4: Verify tests + typecheck**
+
+Run: `npx vitest run src/ui/MaterialEditorPopover.test.ts src/ui/HierarchyPanel.test.ts`
+Expected: PASS (existing component tests still green).
+
+Run: `npx tsc -b`
+Expected: no errors.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add src/ui/MaterialEditorPopover.tsx src/ui/HierarchyPanel.tsx src/App.tsx
+git commit -m "feat: group live material edits into undoable sessions"
+```
+
+---
+
+## Task 17: Full verification
 
 **Files:** none (verification only)
 
@@ -1755,7 +2117,7 @@ Expected: no errors.
 - [ ] **Step 2: Run the full test suite**
 
 Run: `npm test`
-Expected: all suites PASS, including `History`, `commands`, `LogicalScene`, `GizmoController`, `Viewer`, `store`, `historyShortcuts`, `SceneToolbar`, `hierarchyActions`.
+Expected: all suites PASS, including `History`, `commands` (Visibility/Delete/Transform/**Material**), `LogicalScene`, `GizmoController`, `Viewer`, `store`, `historyShortcuts`, `SceneToolbar`, `hierarchyActions`, and the unchanged `materialEditing` / `MaterialEditorPopover` / `HierarchyPanel` suites.
 
 - [ ] **Step 3: Manual smoke test**
 
@@ -1768,6 +2130,7 @@ Run: `npm run dev`, open the app, load a model, then verify each of the followin
 5. Make several edits, then make a new edit after undoing one — the redo button disables (redo branch cleared).
 6. Load a different model → Undo/Redo both disabled (history cleared).
 7. Start an inline rename (if available) and confirm ⌘/Ctrl+Z while the text field is focused does NOT trigger a scene undo.
+8. Open a row's material popover (material icon), change base colour + metallic, then close it. Press ⌘/Ctrl+Z → the material reverts and every mesh sharing it updates; redo re-applies. Re-open and close it without changing anything → no new undo step is added (the Undo label/state is unchanged).
 
 - [ ] **Step 4: Confirm clean git status**
 
