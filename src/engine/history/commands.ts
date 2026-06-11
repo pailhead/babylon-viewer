@@ -2,6 +2,8 @@ import { Vector3, Quaternion } from "@babylonjs/core/Maths/math.vector";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { LogicalScene, RemovedRecord } from "../LogicalScene";
 import type { Command } from "./History";
+import { applyMaterialProperty, readMaterialState } from "../materialEditing";
+import type { EditableMaterial, MaterialState } from "../materialEditing";
 
 /** Show/hide a hierarchy subtree. Wraps LogicalScene.setSubtreeVisible. */
 export class VisibilityCommand implements Command {
@@ -119,5 +121,51 @@ export class TransformCommand implements Command {
 
   undo(): void {
     for (const entry of this.entries) applyWorldTransform(entry.mesh, entry.before, this.hold, this.release);
+  }
+}
+
+export type MaterialSnapshot = Pick<MaterialState, "baseColor" | "metallic" | "roughness" | "emissive" | "alpha">;
+
+/** Read the five editable PBR value props into a plain snapshot. */
+export function readMaterialSnapshot(material: EditableMaterial): MaterialSnapshot {
+  const s = readMaterialState(material, 0);
+  return { baseColor: s.baseColor, metallic: s.metallic, roughness: s.roughness, emissive: s.emissive, alpha: s.alpha };
+}
+
+function applyMaterialSnapshot(material: EditableMaterial, snap: MaterialSnapshot): void {
+  applyMaterialProperty(material, "baseColor", snap.baseColor);
+  applyMaterialProperty(material, "emissive", snap.emissive);
+  applyMaterialProperty(material, "metallic", snap.metallic);
+  applyMaterialProperty(material, "roughness", snap.roughness);
+  applyMaterialProperty(material, "alpha", snap.alpha);
+}
+
+export function materialSnapshotsEqual(a: MaterialSnapshot, b: MaterialSnapshot): boolean {
+  return (
+    a.baseColor === b.baseColor &&
+    a.metallic === b.metallic &&
+    a.roughness === b.roughness &&
+    a.emissive === b.emissive &&
+    a.alpha === b.alpha
+  );
+}
+
+/** Restore/re-apply one popover-session's worth of edits to a shared PBR material.
+ *  Operates on the Babylon-free EditableMaterial type, so it is unit-testable. */
+export class MaterialCommand implements Command {
+  constructor(
+    private readonly material: EditableMaterial,
+    private readonly before: MaterialSnapshot,
+    private readonly after: MaterialSnapshot,
+    readonly affectedIds: string[],
+    readonly label: string,
+  ) {}
+
+  redo(): void {
+    applyMaterialSnapshot(this.material, this.after);
+  }
+
+  undo(): void {
+    applyMaterialSnapshot(this.material, this.before);
   }
 }
