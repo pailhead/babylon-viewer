@@ -4,6 +4,19 @@ import { DEFAULT_ENVIRONMENT_BLUR, DEFAULT_ENVIRONMENT_INTENSITY } from "../view
 
 export type ModelId = "hero" | "fzk" | "schependomlaan" | "stress";
 export type LoadStatus = "idle" | "loading" | "ready" | "error";
+export type WireframeMode = "off" | "lines" | "overlay";
+
+/** Advance the wireframe toolbar button: off -> lines (replace fill) -> overlay (over solid) -> off. */
+export function cycleWireframeMode(mode: WireframeMode): WireframeMode {
+  switch (mode) {
+    case "off":
+      return "lines";
+    case "lines":
+      return "overlay";
+    case "overlay":
+      return "off";
+  }
+}
 
 export interface PerfSnapshot {
   fps: number;
@@ -45,7 +58,7 @@ interface ViewerState {
   instancing: boolean;
   instancingStats: InstancingStats | null;
   frozen: boolean;
-  wireframe: boolean;
+  wireframeMode: WireframeMode;
   environmentVisible: boolean;
   environmentBlur: number;
   environmentIntensity: number;
@@ -70,7 +83,7 @@ interface ViewerState {
   setInstancing: (on: boolean) => void;
   setInstancingStats: (s: InstancingStats | null) => void;
   setFrozen: (on: boolean) => void;
-  setWireframe: (on: boolean) => void;
+  setWireframeMode: (mode: WireframeMode) => void;
   setEnvironmentVisible: (on: boolean) => void;
   setEnvironmentBlur: (amount: number) => void;
   setEnvironmentIntensity: (amount: number) => void;
@@ -98,7 +111,7 @@ export const useViewerStore = create<ViewerState>((set) => ({
   instancing: false,
   instancingStats: null,
   frozen: false,
-  wireframe: false,
+  wireframeMode: "off",
   environmentVisible: true,
   environmentBlur: DEFAULT_ENVIRONMENT_BLUR,
   environmentIntensity: DEFAULT_ENVIRONMENT_INTENSITY,
@@ -118,7 +131,7 @@ export const useViewerStore = create<ViewerState>((set) => ({
   setInstancing: (instancing) => set({ instancing }),
   setInstancingStats: (instancingStats) => set({ instancingStats }),
   setFrozen: (frozen) => set({ frozen }),
-  setWireframe: (wireframe) => set({ wireframe }),
+  setWireframeMode: (wireframeMode) => set({ wireframeMode }),
   setEnvironmentVisible: (environmentVisible) => set({ environmentVisible }),
   setEnvironmentBlur: (environmentBlur) => set({ environmentBlur }),
   setEnvironmentIntensity: (environmentIntensity) => set({ environmentIntensity }),
@@ -144,5 +157,5 @@ export const useViewerStore = create<ViewerState>((set) => ({
   markUnsavedChanges: () => set({ hasUnsavedChanges: true }),
   clearUnsavedChanges: () => set({ hasUnsavedChanges: false }),
   setSaveInProgress: (saveInProgress) => set({ saveInProgress }),
-  reset: () => set({ status: "idle", modelId: null, error: null, perf: null, instancing: false, instancingStats: null, frozen: false, wireframe: false, environmentVisible: true, environmentBlur: DEFAULT_ENVIRONMENT_BLUR, environmentIntensity: DEFAULT_ENVIRONMENT_INTENSITY, envMapId: DEFAULT_ENV_MAP_ID, envMapLoading: false, tree: null, selectedId: null, selectedIds: [], isolateMode: false, hasUnsavedChanges: false, saveInProgress: false }),
+  reset: () => set({ status: "idle", modelId: null, error: null, perf: null, instancing: false, instancingStats: null, frozen: false, wireframeMode: "off", environmentVisible: true, environmentBlur: DEFAULT_ENVIRONMENT_BLUR, environmentIntensity: DEFAULT_ENVIRONMENT_INTENSITY, envMapId: DEFAULT_ENV_MAP_ID, envMapLoading: false, tree: null, selectedId: null, selectedIds: [], isolateMode: false, hasUnsavedChanges: false, saveInProgress: false }),
 }));

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { useViewerStore } from "./store";
+import { useViewerStore, cycleWireframeMode } from "./store";
 import { DEFAULT_ENV_MAP_ID } from "../assets";
 
 describe("viewer store", () => {
@@ -242,5 +242,29 @@ describe("viewer store — multi-select slice", () => {
 
     expect(useViewerStore.getState().selectedIds).toEqual(["b"]);
     expect(useViewerStore.getState().selectedId).toBe("b");
+  });
+});
+
+describe("cycleWireframeMode", () => {
+  it("cycles off -> lines -> overlay -> off", () => {
+    expect(cycleWireframeMode("off")).toBe("lines");
+    expect(cycleWireframeMode("lines")).toBe("overlay");
+    expect(cycleWireframeMode("overlay")).toBe("off");
+  });
+});
+
+describe("viewer store — wireframe mode", () => {
+  beforeEach(() => useViewerStore.getState().reset());
+
+  it("defaults to off and stores the selected mode", () => {
+    expect(useViewerStore.getState().wireframeMode).toBe("off");
+    useViewerStore.getState().setWireframeMode("overlay");
+    expect(useViewerStore.getState().wireframeMode).toBe("overlay");
+  });
+
+  it("resets the mode back to off", () => {
+    useViewerStore.getState().setWireframeMode("lines");
+    useViewerStore.getState().reset();
+    expect(useViewerStore.getState().wireframeMode).toBe("off");
   });
 });
