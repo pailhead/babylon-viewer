@@ -47,6 +47,7 @@ export class Viewer {
   private selection: SelectionManager | null = null;
   private gizmo: GizmoController | null = null;
   private selectedIds: string[] = [];
+  private isolateMode = false;
   private readonly environment: EnvironmentController;
   /** Set by the app to receive the logical tree after each load (or null on reset). */
   onTree?: (tree: LogicalTree | null) => void;
@@ -88,6 +89,7 @@ export class Viewer {
   /** Dispose any previous model, load `url`, frame the camera. `pluginExtension`
    *  (e.g. ".glb") forces the loader when `url` has no extension, as for blob URLs. */
   async loadModel(url: string, pluginExtension?: string): Promise<void> {
+    this.exitIsolateMode();
     this.instancingPass.revert();
     this.disposeSelection();
     this.onTree?.(null);
@@ -171,6 +173,25 @@ export class Viewer {
     this.gizmo?.setSelection(ids);
   }
 
+  /** Temporarily show only the selected subtree snapshot. Returns true when isolation starts. */
+  enterIsolateMode(ids: string[]): boolean {
+    if (!this.logical || ids.length === 0) return false;
+    const isolatedIds = this.logical.setIsolatedSubtrees(ids);
+    this.isolateMode = isolatedIds.length > 0;
+    if (!this.isolateMode) this.logical.clearIsolation();
+    return this.isolateMode;
+  }
+
+  /** Restore normal hierarchy-driven visibility after temporary isolation. */
+  exitIsolateMode(): void {
+    this.isolateMode = false;
+    this.logical?.clearIsolation();
+  }
+
+  isIsolateModeActive(): boolean {
+    return this.isolateMode;
+  }
+
   /** Hide one hierarchy node and every descendant; returns the affected ids. */
   hideSubtree(id: string): string[] {
     return this.setSubtreeVisible(id, false);
@@ -205,6 +226,7 @@ export class Viewer {
   }
 
   private disposeSelection(): void {
+    this.exitIsolateMode();
     this.selectedIds = [];
     this.gizmo?.dispose();
     this.gizmo = null;

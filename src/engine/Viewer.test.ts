@@ -46,4 +46,10 @@ describe("Viewer environment API", () => {
   it("exposes a GLB save method for the toolbar", () => {
     expect(typeof Viewer.prototype.saveGlb).toBe("function");
   });
+
+  it("exposes isolate mode methods for the app shortcut and overlay", () => {
+    expect(typeof Viewer.prototype.enterIsolateMode).toBe("function");
+    expect(typeof Viewer.prototype.exitIsolateMode).toBe("function");
+    expect(typeof Viewer.prototype.isIsolateModeActive).toBe("function");
+  });
 });
