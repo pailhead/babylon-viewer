@@ -28,9 +28,38 @@ export interface MaterialState {
   roughness: number; // 0..1
   emissive: string; // sRGB hex "#rrggbb"
   alpha: number; // 0..1
+  /** Current texture id per slot (null = None). Filled by the Viewer, not readMaterialState. */
+  textures?: Record<MaterialTextureSlot, string | null>;
 }
 
 export type MaterialProp = "baseColor" | "metallic" | "roughness" | "emissive" | "alpha";
+
+export type MaterialTextureSlot =
+  | "baseColor"
+  | "normal"
+  | "metallicRoughness"
+  | "emissive"
+  | "occlusion";
+
+export interface TextureSlotDef {
+  slot: MaterialTextureSlot;
+  label: string;
+}
+
+/** The glTF 2.0 texture slots the editor exposes, in display order. */
+export const TEXTURE_SLOTS: TextureSlotDef[] = [
+  { slot: "baseColor", label: "Base color" },
+  { slot: "normal", label: "Normal" },
+  { slot: "metallicRoughness", label: "Metallic-roughness" },
+  { slot: "emissive", label: "Emissive" },
+  { slot: "occlusion", label: "Occlusion" },
+];
+
+/** One entry in a slot's dropdown: a texture loaded with the model. */
+export interface TextureChoice {
+  id: string;
+  label: string;
+}
 
 const GAMMA = 2.2;
 const MATERIAL_OPAQUE = 0;

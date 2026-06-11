@@ -5,6 +5,7 @@ import {
   applyMaterialProperty,
   linearToSrgbHex,
   srgbHexToLinear,
+  TEXTURE_SLOTS,
   type EditableMaterial,
 } from "./materialEditing";
 
@@ -67,5 +68,16 @@ describe("materialEditing", () => {
     expect(isEditableMaterial(fakeMaterial())).toBe(true);
     expect(isEditableMaterial({ name: "Std", diffuseColor: { r: 1, g: 1, b: 1 }, alpha: 1 })).toBe(false);
     expect(isEditableMaterial(null)).toBe(false);
+  });
+
+  it("exposes the five glTF texture slots in order", () => {
+    expect(TEXTURE_SLOTS.map((s) => s.slot)).toEqual([
+      "baseColor",
+      "normal",
+      "metallicRoughness",
+      "emissive",
+      "occlusion",
+    ]);
+    expect(TEXTURE_SLOTS.find((s) => s.slot === "baseColor")?.label).toBe("Base color");
   });
 });
