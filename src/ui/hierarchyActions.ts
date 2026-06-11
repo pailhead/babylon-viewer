@@ -11,9 +11,9 @@ type RenameAction = (id: string, name: string) => boolean;
 export function deleteConfirmationMessage(tree: LogicalTree | null, ids: string[]): string {
   if (ids.length === 1) {
     const name = tree?.nodes[ids[0]]?.name ?? ids[0];
-    return `Delete "${name}" and its descendants? This cannot be undone.`;
+    return `Delete "${name}" and its descendants?`;
   }
-  return `Delete ${ids.length} selected hierarchy items and their descendants? This cannot be undone.`;
+  return `Delete ${ids.length} selected hierarchy items and their descendants?`;
 }
 
 export function confirmHierarchyDelete(confirm: ConfirmFn, tree: LogicalTree | null, ids: string[]): boolean {
