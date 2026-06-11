@@ -5,7 +5,7 @@ import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import type { Node } from "@babylonjs/core/node";
 import { LogicalScene } from "../LogicalScene";
-import { VisibilityCommand } from "./commands";
+import { VisibilityCommand, DeleteCommand } from "./commands";
 
 function tag(node: Node, globalId: string): void {
   node.metadata = { gltf: { extras: { GlobalId: globalId, IfcType: "IfcWall", Name: globalId } } };
@@ -30,6 +30,38 @@ describe("VisibilityCommand", () => {
     command.undo();
     expect(logical.tree.nodes["GID-WALL"].visible).toBe(true);
     expect(wall.isEnabled()).toBe(true);
+
+    engine.dispose();
+  });
+});
+
+describe("DeleteCommand", () => {
+  it("removes a subtree on redo, restores it on undo, frees it on dispose", () => {
+    const engine = new NullEngine();
+    const scene = new Scene(engine);
+    const storey = new TransformNode("storey", scene);
+    const wall = CreateBox("wall", { size: 1 }, scene);
+    tag(storey, "GID-STOREY");
+    tag(wall, "GID-WALL");
+    wall.parent = storey;
+    const logical = LogicalScene.fromRoots([storey]);
+
+    const command = new DeleteCommand(logical, ["GID-WALL"], "Delete Wall");
+
+    command.redo();
+    expect(logical.tree.nodes["GID-WALL"]).toBeUndefined();
+    expect(wall.isDisposed()).toBe(false); // soft delete
+
+    command.undo();
+    expect(logical.tree.nodes["GID-WALL"]).toBeDefined();
+    expect(logical.meshForId("GID-WALL")).toBe(wall);
+
+    command.redo(); // re-delete
+    expect(logical.tree.nodes["GID-WALL"]).toBeUndefined();
+    command.dispose();
+    expect(wall.isDisposed()).toBe(true);
+
+    expect(command.affectedIds).toEqual(["GID-WALL"]);
 
     engine.dispose();
   });
