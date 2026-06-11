@@ -268,3 +268,37 @@ describe("viewer store — wireframe mode", () => {
     expect(useViewerStore.getState().wireframeMode).toBe("off");
   });
 });
+
+describe("viewer store — history slice", () => {
+  beforeEach(() => useViewerStore.getState().reset());
+
+  it("starts empty and records can-undo/redo and labels", () => {
+    expect(useViewerStore.getState().canUndo).toBe(false);
+    expect(useViewerStore.getState().canRedo).toBe(false);
+
+    useViewerStore.getState().setHistory({ canUndo: true, canRedo: false, undoLabel: "Move 1 object", redoLabel: null });
+    expect(useViewerStore.getState().canUndo).toBe(true);
+    expect(useViewerStore.getState().undoLabel).toBe("Move 1 object");
+  });
+
+  it("clears history flags on load and reset", () => {
+    useViewerStore.getState().setHistory({ canUndo: true, canRedo: true, undoLabel: "x", redoLabel: "y" });
+    useViewerStore.getState().requestLoad("fzk");
+    expect(useViewerStore.getState().canUndo).toBe(false);
+    expect(useViewerStore.getState().canRedo).toBe(false);
+    expect(useViewerStore.getState().undoLabel).toBeNull();
+
+    useViewerStore.getState().setHistory({ canUndo: true, canRedo: true, undoLabel: "x", redoLabel: "y" });
+    useViewerStore.getState().reset();
+    expect(useViewerStore.getState().canUndo).toBe(false);
+  });
+
+  it("setSelectedIds replaces the full selection and syncs selectedId", () => {
+    useViewerStore.getState().setSelectedIds(["a", "b"]);
+    expect(useViewerStore.getState().selectedIds).toEqual(["a", "b"]);
+    expect(useViewerStore.getState().selectedId).toBe("a");
+
+    useViewerStore.getState().setSelectedIds([]);
+    expect(useViewerStore.getState().selectedId).toBeNull();
+  });
+});

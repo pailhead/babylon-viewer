@@ -76,6 +76,10 @@ interface ViewerState {
   hasUnsavedChanges: boolean;
   /** True while a GLB export/download is in progress. */
   saveInProgress: boolean;
+  canUndo: boolean;
+  canRedo: boolean;
+  undoLabel: string | null;
+  redoLabel: string | null;
   requestLoad: (id: ModelId) => void;
   /** Begin loading an uploaded file: no preset modelId is highlighted. */
   requestLoadCustom: () => void;
@@ -102,6 +106,9 @@ interface ViewerState {
   markUnsavedChanges: () => void;
   clearUnsavedChanges: () => void;
   setSaveInProgress: (on: boolean) => void;
+  setHistory: (state: { canUndo: boolean; canRedo: boolean; undoLabel: string | null; redoLabel: string | null }) => void;
+  /** Replace the full multi-selection (used by undo/redo re-selection). */
+  setSelectedIds: (ids: string[]) => void;
   reset: () => void;
 }
 
@@ -125,8 +132,12 @@ export const useViewerStore = create<ViewerState>((set) => ({
   isolateMode: false,
   hasUnsavedChanges: false,
   saveInProgress: false,
-  requestLoad: (id) => set({ status: "loading", modelId: id, error: null, tree: null, selectedId: null, selectedIds: [], isolateMode: false, hasUnsavedChanges: false, saveInProgress: false }),
-  requestLoadCustom: () => set({ status: "loading", modelId: null, error: null, tree: null, selectedId: null, selectedIds: [], isolateMode: false, hasUnsavedChanges: false, saveInProgress: false }),
+  canUndo: false,
+  canRedo: false,
+  undoLabel: null,
+  redoLabel: null,
+  requestLoad: (id) => set({ status: "loading", modelId: id, error: null, tree: null, selectedId: null, selectedIds: [], isolateMode: false, hasUnsavedChanges: false, saveInProgress: false, canUndo: false, canRedo: false, undoLabel: null, redoLabel: null }),
+  requestLoadCustom: () => set({ status: "loading", modelId: null, error: null, tree: null, selectedId: null, selectedIds: [], isolateMode: false, hasUnsavedChanges: false, saveInProgress: false, canUndo: false, canRedo: false, undoLabel: null, redoLabel: null }),
   loadSucceeded: () => set({ status: "ready" }),
   loadFailed: (error) => set({ status: "error", error }),
   setPerf: (perf) => set({ perf }),
@@ -159,5 +170,7 @@ export const useViewerStore = create<ViewerState>((set) => ({
   markUnsavedChanges: () => set({ hasUnsavedChanges: true }),
   clearUnsavedChanges: () => set({ hasUnsavedChanges: false }),
   setSaveInProgress: (saveInProgress) => set({ saveInProgress }),
-  reset: () => set({ status: "idle", modelId: null, error: null, perf: null, instancing: false, instancingStats: null, frozen: false, wireframeMode: "off", environmentVisible: true, environmentBlur: DEFAULT_ENVIRONMENT_BLUR, environmentIntensity: DEFAULT_ENVIRONMENT_INTENSITY, envMapId: DEFAULT_ENV_MAP_ID, envMapLoading: false, tree: null, selectedId: null, selectedIds: [], isolateMode: false, hasUnsavedChanges: false, saveInProgress: false }),
+  setHistory: (h) => set({ canUndo: h.canUndo, canRedo: h.canRedo, undoLabel: h.undoLabel, redoLabel: h.redoLabel }),
+  setSelectedIds: (ids) => set({ selectedIds: ids, selectedId: ids[0] ?? null }),
+  reset: () => set({ status: "idle", modelId: null, error: null, perf: null, instancing: false, instancingStats: null, frozen: false, wireframeMode: "off", environmentVisible: true, environmentBlur: DEFAULT_ENVIRONMENT_BLUR, environmentIntensity: DEFAULT_ENVIRONMENT_INTENSITY, envMapId: DEFAULT_ENV_MAP_ID, envMapLoading: false, tree: null, selectedId: null, selectedIds: [], isolateMode: false, hasUnsavedChanges: false, saveInProgress: false, canUndo: false, canRedo: false, undoLabel: null, redoLabel: null }),
 }));
