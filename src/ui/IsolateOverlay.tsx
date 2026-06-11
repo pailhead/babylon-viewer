@@ -16,9 +16,9 @@ export function IsolateOverlay({ active, onExit }: { active: boolean; onExit: ()
 
 const frameStyle: CSSProperties = {
   position: "absolute",
-  inset: 6,
+  inset: 0,
   border: `2px solid ${theme.accent}`,
-  borderRadius: theme.radius,
+  borderRadius: 0,
   boxShadow: `inset 0 0 0 1px ${theme.accentBorder}`,
   pointerEvents: "none",
   zIndex: 9,
@@ -35,7 +35,7 @@ const exitButtonStyle: CSSProperties = {
   padding: "0 14px",
   borderRadius: theme.radius,
   border: `1px solid ${theme.accentBorder}`,
-  background: theme.accentSoft,
+  background: theme.panelBg,
   color: theme.accent,
   font: theme.font,
   fontWeight: 700,
