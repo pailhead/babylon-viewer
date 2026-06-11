@@ -1,5 +1,6 @@
 import { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { Node } from "@babylonjs/core/node";
+import { isEditableMaterial } from "./materialEditing";
 import type { AssetContainer } from "@babylonjs/core/assetContainer";
 import type { ElementNode, LogicalTree } from "../state/store";
 
@@ -57,6 +58,7 @@ export class LogicalScene {
       const ex = extrasOf(node);
       const childIds = node.getChildren().map((c) => visit(c, id));
       const selectable = node instanceof AbstractMesh && node.getTotalVertices() > 0;
+      const hasMaterial = selectable && isEditableMaterial((node as AbstractMesh).material);
       nodes[id] = {
         id,
         name: ex.Name ?? node.name,
@@ -65,6 +67,7 @@ export class LogicalScene {
         childIds,
         selectable,
         visible: true,
+        hasMaterial,
       };
       nodeById.set(id, node);
       if (selectable) meshById.set(id, node as AbstractMesh);

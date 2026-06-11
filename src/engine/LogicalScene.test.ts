@@ -4,6 +4,7 @@ import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
+import { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import type { Node } from "@babylonjs/core/node";
 import { loadModelIntoScene } from "./GltfLoader";
 import { LogicalScene } from "./LogicalScene";
@@ -13,6 +14,29 @@ function tag(node: Node, globalId: string, ifcType: string, name: string): void 
 }
 
 describe("LogicalScene", () => {
+  it("flags meshes that have an editable PBR material", () => {
+    const engine = new NullEngine();
+    const scene = new Scene(engine);
+    const storey = new TransformNode("storey", scene);
+    const wall = CreateBox("wall", { size: 1 }, scene);
+    const slab = CreateBox("slab", { size: 1 }, scene);
+    tag(storey, "GID-STOREY", "IfcBuildingStorey", "Storey");
+    tag(wall, "GID-WALL", "IfcWall", "Wall");
+    tag(slab, "GID-SLAB", "IfcSlab", "Slab");
+    wall.parent = storey;
+    slab.parent = storey;
+    wall.material = new PBRMaterial("concrete", scene);
+    // slab is left without a material
+
+    const logical = LogicalScene.fromRoots([storey]);
+
+    expect(logical.tree.nodes["GID-WALL"].hasMaterial).toBe(true);
+    expect(logical.tree.nodes["GID-SLAB"].hasMaterial).toBe(false);
+    expect(logical.tree.nodes["GID-STOREY"].hasMaterial).toBe(false);
+
+    engine.dispose();
+  });
+
   it("builds a tree with parent/child structure and IFC fields from extras", () => {
     const engine = new NullEngine();
     const scene = new Scene(engine);

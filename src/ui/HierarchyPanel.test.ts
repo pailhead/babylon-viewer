@@ -19,6 +19,11 @@ const hiddenNode: ElementNode = {
   visible: false,
 };
 
+const materialNode: ElementNode = {
+  ...node,
+  hasMaterial: true,
+};
+
 describe("HierarchyPanel", () => {
   it("renders hide and delete row actions", () => {
     const html = renderToStaticMarkup(
@@ -87,5 +92,57 @@ describe("HierarchyPanel", () => {
 
     expect(html).toContain('aria-label="Rename Wall"');
     expect(html).toContain('value="Wall"');
+  });
+
+  it("renders a material editor trigger when the node has a material", () => {
+    const html = renderToStaticMarkup(
+      createElement(
+        TooltipProvider,
+        null,
+        createElement(HierarchyRow, {
+          node: materialNode,
+          depth: 0,
+          selected: false,
+          expanded: false,
+          onSelect: vi.fn(),
+          onToggle: vi.fn(),
+          getMaterialState: () => ({
+            name: "Concrete",
+            sharedCount: 1,
+            baseColor: "#888888",
+            metallic: 0,
+            roughness: 1,
+            emissive: "#000000",
+            alpha: 1,
+          }),
+          onMaterialChange: vi.fn(),
+          registerRef: vi.fn(),
+        }),
+      ),
+    );
+
+    expect(html).toContain('aria-label="Edit material of Wall"');
+  });
+
+  it("omits the material trigger when the node has no material", () => {
+    const html = renderToStaticMarkup(
+      createElement(
+        TooltipProvider,
+        null,
+        createElement(HierarchyRow, {
+          node,
+          depth: 0,
+          selected: false,
+          expanded: false,
+          onSelect: vi.fn(),
+          onToggle: vi.fn(),
+          getMaterialState: () => null,
+          onMaterialChange: vi.fn(),
+          registerRef: vi.fn(),
+        }),
+      ),
+    );
+
+    expect(html).not.toContain("Edit material of Wall");
   });
 });

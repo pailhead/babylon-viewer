@@ -3,6 +3,7 @@ import { ENV_MAPS, MODEL_LABELS, type EnvMapId } from "../assets";
 import { cycleWireframeMode, useViewerStore, type ModelId, type WireframeMode } from "../state/store";
 import { theme, surface } from "./theme";
 import { Tooltip } from "./Tooltip";
+import { Slider } from "./Slider";
 
 const MODEL_IDS: ModelId[] = ["hero", "fzk", "schependomlaan", "stress"];
 
@@ -310,40 +311,6 @@ export function EnvironmentPanel({
         <Slider label="Intensity" value={intensity} max={2} onChange={onIntensity} />
       </div>
     </div>
-  );
-}
-
-function Slider({
-  label,
-  value,
-  min = 0,
-  max = 1,
-  step = 0.01,
-  onChange,
-}: {
-  label: string;
-  value: number;
-  min?: number;
-  max?: number;
-  step?: number;
-  onChange: (v: number) => void;
-}) {
-  return (
-    <label style={{ display: "block" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6 }}>
-        <span style={{ color: theme.textDim }}>{label}</span>
-        <span style={{ color: theme.text, font: theme.fontMono }}>{value.toFixed(2)}</span>
-      </div>
-      <input
-        type="range"
-        min={min}
-        max={max}
-        step={step}
-        value={value}
-        onChange={(e) => onChange(parseFloat(e.target.value))}
-        style={{ width: "100%", accentColor: theme.accent, cursor: "pointer" }}
-      />
-    </label>
   );
 }
 

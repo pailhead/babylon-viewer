@@ -58,3 +58,10 @@ describe("Viewer environment API", () => {
     expect(typeof Viewer.prototype.isIsolateModeActive).toBe("function");
   });
 });
+
+describe("Viewer material API", () => {
+  it("exposes material read/write methods for the hierarchy editor", () => {
+    expect(typeof Viewer.prototype.getMaterialState).toBe("function");
+    expect(typeof Viewer.prototype.setMaterialProperty).toBe("function");
+  });
+});

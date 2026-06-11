@@ -19,6 +19,8 @@ import { InstancingPass } from "./optimize/InstancingPass";
 import { setMeshesFrozen } from "./optimize/staticFreeze";
 import type { InstancingStats } from "../state/store";
 import { LogicalScene } from "./LogicalScene";
+import { isEditableMaterial, readMaterialState, applyMaterialProperty } from "./materialEditing";
+import type { MaterialState, MaterialProp } from "./materialEditing";
 import { SelectionManager } from "./SelectionManager";
 import { GizmoController } from "./GizmoController";
 import { EnvironmentController } from "./Environment";
@@ -251,6 +253,26 @@ export class Viewer {
     this.onTree?.(this.logical.snapshotTree());
     this.onSceneEdit?.();
     return true;
+  }
+
+  /** Snapshot the editable material for a hierarchy node, or null when it has none.
+   *  `sharedCount` is how many model meshes reference the same material instance. */
+  getMaterialState(id: string): MaterialState | null {
+    const mesh = this.logical?.meshForId(id);
+    if (!mesh) return null;
+    const material = mesh.material;
+    if (!isEditableMaterial(material)) return null;
+    const sharedCount = this.modelMeshes().filter((m) => m.material === mesh.material).length;
+    return readMaterialState(material, sharedCount);
+  }
+
+  /** Edit one property of a node's material. Materials are shared, so the change
+   *  applies to every mesh using it; marks the scene dirty for GLB export. */
+  setMaterialProperty(id: string, prop: MaterialProp, value: number | string): void {
+    const material = this.logical?.meshForId(id)?.material;
+    if (!material || !isEditableMaterial(material)) return;
+    applyMaterialProperty(material, prop, value);
+    this.onSceneEdit?.();
   }
 
   /** Delete hierarchy nodes and descendants; returns the removed ids. */
