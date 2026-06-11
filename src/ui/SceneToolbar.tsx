@@ -22,6 +22,7 @@ export function SceneToolbar({
   onEnvironmentBlur,
   onEnvironmentIntensity,
   onEnvironmentMap,
+  onSave,
 }: {
   onUpload: (file: File) => void;
   onPick: (id: ModelId) => void;
@@ -31,9 +32,13 @@ export function SceneToolbar({
   onEnvironmentBlur: (amount: number) => void;
   onEnvironmentIntensity: (amount: number) => void;
   onEnvironmentMap: (id: EnvMapId) => void;
+  onSave: () => void;
 }) {
+  const status = useViewerStore((s) => s.status);
   const wireframe = useViewerStore((s) => s.wireframe);
   const environmentVisible = useViewerStore((s) => s.environmentVisible);
+  const hasUnsavedChanges = useViewerStore((s) => s.hasUnsavedChanges);
+  const saveInProgress = useViewerStore((s) => s.saveInProgress);
   const fileRef = useRef<HTMLInputElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const [openPanel, setOpenPanel] = useState<string | null>(null);
@@ -54,7 +59,6 @@ export function SceneToolbar({
   }, [openPanel]);
 
   const toggle = (id: string) => setOpenPanel((cur) => (cur === id ? null : id));
-
   return (
     <div ref={wrapRef} style={wrap}>
       <input
@@ -84,6 +88,12 @@ export function SceneToolbar({
       >
         {icons.upload}
       </ToolButton>
+      <SaveToolButton
+        status={status}
+        hasUnsavedChanges={hasUnsavedChanges}
+        saveInProgress={saveInProgress}
+        onSave={onSave}
+      />
       <ToolButton
         label="Environment skybox  ·  right-click for maps and blur"
         active={environmentVisible}
@@ -107,6 +117,34 @@ export function SceneToolbar({
         {icons.wireframe}
       </ToolButton>
     </div>
+  );
+}
+
+export function SaveToolButton({
+  status,
+  hasUnsavedChanges,
+  saveInProgress,
+  onSave,
+}: {
+  status: "idle" | "loading" | "ready" | "error";
+  hasUnsavedChanges: boolean;
+  saveInProgress: boolean;
+  onSave: () => void;
+}) {
+  const disabled = status !== "ready" || !hasUnsavedChanges || saveInProgress;
+  const label =
+    status !== "ready"
+      ? "Load a model before saving"
+      : saveInProgress
+        ? "Saving GLB"
+        : hasUnsavedChanges
+          ? "Save modified GLB"
+          : "No model edits to save";
+
+  return (
+    <ToolButton label={label} disabled={disabled} onClick={onSave}>
+      {icons.save}
+    </ToolButton>
   );
 }
 
@@ -434,6 +472,13 @@ const icons = {
       <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z" />
       <path d="M12 3v18" />
       <path d="M4 7.5l8 4.5 8-4.5" />
+    </>
+  ),
+  save: svg(
+    <>
+      <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
+      <path d="M17 21v-8H7v8" />
+      <path d="M7 3v5h8" />
     </>
   ),
 } as const;

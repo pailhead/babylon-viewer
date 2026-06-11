@@ -25,6 +25,7 @@ export function App() {
       store.pruneSelection,
       id,
       visible,
+      store.markUnsavedChanges,
     );
   }
 
@@ -38,6 +39,7 @@ export function App() {
       (targetIds) => viewer.deleteSubtrees(targetIds),
       store.pruneSelection,
       ids,
+      store.markUnsavedChanges,
     );
   }
 
@@ -138,6 +140,21 @@ export function App() {
     }
   }
 
+  async function handleSave() {
+    const viewer = viewerRef.current;
+    const store = useViewerStore.getState();
+    if (!viewer || store.saveInProgress || !store.hasUnsavedChanges) return;
+    store.setSaveInProgress(true);
+    try {
+      await viewer.saveGlb();
+      store.clearUnsavedChanges();
+    } catch (e) {
+      console.error("Failed to save GLB:", e);
+    } finally {
+      store.setSaveInProgress(false);
+    }
+  }
+
   return (
     <div style={{ height: "100%", width: "100%", position: "relative" }}>
       <HierarchyPanel
@@ -153,6 +170,7 @@ export function App() {
         onEnvironmentBlur={handleEnvironmentBlur}
         onEnvironmentIntensity={handleEnvironmentIntensity}
         onEnvironmentMap={handleEnvironmentMap}
+        onSave={handleSave}
       />
       <ViewportCanvas
         onReady={(v) => {
@@ -170,6 +188,7 @@ export function App() {
             }
           };
           v.onClearSelection = () => useViewerStore.getState().clearSelection();
+          v.onSceneEdit = () => useViewerStore.getState().markUnsavedChanges();
           const { envMapId } = useViewerStore.getState();
           if (envMapId !== DEFAULT_ENV_MAP_ID) {
             const store = useViewerStore.getState();

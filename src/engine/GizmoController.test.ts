@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import { Scene } from "@babylonjs/core/scene";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
@@ -112,6 +112,29 @@ describe("GizmoController", () => {
     expect(b.parent).not.toBe(firstPivot);
     const secondPivot = b.parent as TransformNode;
     expect(secondPivot.position.x).toBeCloseTo(6);
+
+    gc.dispose();
+    engine.dispose();
+  });
+
+  it("reports an edit when the active gizmo drag ends", () => {
+    const engine = new NullEngine();
+    const scene = new Scene(engine);
+    const a = CreateBox("a", { size: 1 }, scene);
+    tag(a, "GID-A");
+    const logical = LogicalScene.fromRoots([a]);
+    const onEdit = vi.fn();
+    const gc = new GizmoController(scene, logical, {
+      holdForEdit: () => {},
+      releaseAfterEdit: () => {},
+      onClear: () => {},
+      onEdit,
+    } as any);
+
+    gc.setSelection(["GID-A"]);
+    (gc as any).manager.gizmos.positionGizmo.onDragEndObservable.notifyObservers({});
+
+    expect(onEdit).toHaveBeenCalledOnce();
 
     gc.dispose();
     engine.dispose();

@@ -62,49 +62,72 @@ describe("hierarchy action helpers", () => {
   it("applies hide and prunes affected ids", () => {
     const hideSubtree = vi.fn(() => ["wall", "opening"]);
     const pruneSelection = vi.fn();
+    const markDirty = vi.fn();
 
-    expect(applyHierarchyHide(hideSubtree, pruneSelection, "wall")).toEqual(["wall", "opening"]);
+    expect(applyHierarchyHide(hideSubtree, pruneSelection, "wall", markDirty)).toEqual(["wall", "opening"]);
     expect(hideSubtree).toHaveBeenCalledWith("wall");
     expect(pruneSelection).toHaveBeenCalledWith(["wall", "opening"]);
+    expect(markDirty).toHaveBeenCalledOnce();
   });
 
   it("applies visibility changes and only prunes when hiding", () => {
     const setSubtreeVisible = vi.fn(() => ["wall", "opening"]);
     const pruneSelection = vi.fn();
+    const markDirty = vi.fn();
 
-    expect(applyHierarchyVisibilityChange(setSubtreeVisible, pruneSelection, "wall", false)).toEqual([
+    expect(applyHierarchyVisibilityChange(setSubtreeVisible, pruneSelection, "wall", false, markDirty)).toEqual([
       "wall",
       "opening",
     ]);
     expect(setSubtreeVisible).toHaveBeenCalledWith("wall", false);
     expect(pruneSelection).toHaveBeenCalledWith(["wall", "opening"]);
+    expect(markDirty).toHaveBeenCalledOnce();
 
     setSubtreeVisible.mockClear();
     pruneSelection.mockClear();
-    expect(applyHierarchyVisibilityChange(setSubtreeVisible, pruneSelection, "wall", true)).toEqual([
+    markDirty.mockClear();
+    expect(applyHierarchyVisibilityChange(setSubtreeVisible, pruneSelection, "wall", true, markDirty)).toEqual([
       "wall",
       "opening",
     ]);
     expect(setSubtreeVisible).toHaveBeenCalledWith("wall", true);
     expect(pruneSelection).not.toHaveBeenCalled();
+    expect(markDirty).toHaveBeenCalledOnce();
   });
 
   it("applies confirmed delete and skips canceled delete", () => {
     const deleteSubtrees = vi.fn(() => ["wall", "opening"]);
     const pruneSelection = vi.fn();
+    const markDirty = vi.fn();
 
     expect(
-      applyHierarchyDelete(() => true, tree, deleteSubtrees, pruneSelection, ["wall"]),
+      applyHierarchyDelete(() => true, tree, deleteSubtrees, pruneSelection, ["wall"], markDirty),
     ).toEqual(["wall", "opening"]);
     expect(deleteSubtrees).toHaveBeenCalledWith(["wall"]);
     expect(pruneSelection).toHaveBeenCalledWith(["wall", "opening"]);
+    expect(markDirty).toHaveBeenCalledOnce();
 
     deleteSubtrees.mockClear();
     pruneSelection.mockClear();
+    markDirty.mockClear();
     expect(
-      applyHierarchyDelete(() => false, tree, deleteSubtrees, pruneSelection, ["wall"]),
+      applyHierarchyDelete(() => false, tree, deleteSubtrees, pruneSelection, ["wall"], markDirty),
     ).toEqual([]);
     expect(deleteSubtrees).not.toHaveBeenCalled();
     expect(pruneSelection).not.toHaveBeenCalled();
+    expect(markDirty).not.toHaveBeenCalled();
+  });
+
+  it("does not mark dirty when a hierarchy action changes no ids", () => {
+    const markDirty = vi.fn();
+
+    expect(applyHierarchyHide(() => [], vi.fn(), "wall", markDirty)).toEqual([]);
+    expect(markDirty).not.toHaveBeenCalled();
+
+    expect(applyHierarchyVisibilityChange(() => [], vi.fn(), "wall", false, markDirty)).toEqual([]);
+    expect(markDirty).not.toHaveBeenCalled();
+
+    expect(applyHierarchyDelete(() => true, tree, () => [], vi.fn(), ["wall"], markDirty)).toEqual([]);
+    expect(markDirty).not.toHaveBeenCalled();
   });
 });

@@ -55,6 +55,10 @@ interface ViewerState {
   selectedId: string | null;
   /** Full multi-selection. `selectedId` is kept = `selectedIds[0] ?? null` for back-compat. */
   selectedIds: string[];
+  /** True after a model mutation that should be included in exported GLB output. */
+  hasUnsavedChanges: boolean;
+  /** True while a GLB export/download is in progress. */
+  saveInProgress: boolean;
   requestLoad: (id: ModelId) => void;
   /** Begin loading an uploaded file: no preset modelId is highlighted. */
   requestLoadCustom: () => void;
@@ -77,6 +81,9 @@ interface ViewerState {
   /** Remove ids that were hidden or deleted, keeping `selectedId` in sync. */
   pruneSelection: (ids: string[]) => void;
   clearSelection: () => void;
+  markUnsavedChanges: () => void;
+  clearUnsavedChanges: () => void;
+  setSaveInProgress: (on: boolean) => void;
   reset: () => void;
 }
 
@@ -97,8 +104,10 @@ export const useViewerStore = create<ViewerState>((set) => ({
   tree: null,
   selectedId: null,
   selectedIds: [],
-  requestLoad: (id) => set({ status: "loading", modelId: id, error: null, tree: null, selectedId: null, selectedIds: [] }),
-  requestLoadCustom: () => set({ status: "loading", modelId: null, error: null, tree: null, selectedId: null, selectedIds: [] }),
+  hasUnsavedChanges: false,
+  saveInProgress: false,
+  requestLoad: (id) => set({ status: "loading", modelId: id, error: null, tree: null, selectedId: null, selectedIds: [], hasUnsavedChanges: false, saveInProgress: false }),
+  requestLoadCustom: () => set({ status: "loading", modelId: null, error: null, tree: null, selectedId: null, selectedIds: [], hasUnsavedChanges: false, saveInProgress: false }),
   loadSucceeded: () => set({ status: "ready" }),
   loadFailed: (error) => set({ status: "error", error }),
   setPerf: (perf) => set({ perf }),
@@ -127,5 +136,8 @@ export const useViewerStore = create<ViewerState>((set) => ({
       return { selectedIds, selectedId: selectedIds[0] ?? null };
     }),
   clearSelection: () => set({ selectedIds: [], selectedId: null }),
-  reset: () => set({ status: "idle", modelId: null, error: null, perf: null, instancing: false, instancingStats: null, frozen: false, wireframe: false, environmentVisible: true, environmentBlur: DEFAULT_ENVIRONMENT_BLUR, environmentIntensity: DEFAULT_ENVIRONMENT_INTENSITY, envMapId: DEFAULT_ENV_MAP_ID, envMapLoading: false, tree: null, selectedId: null, selectedIds: [] }),
+  markUnsavedChanges: () => set({ hasUnsavedChanges: true }),
+  clearUnsavedChanges: () => set({ hasUnsavedChanges: false }),
+  setSaveInProgress: (saveInProgress) => set({ saveInProgress }),
+  reset: () => set({ status: "idle", modelId: null, error: null, perf: null, instancing: false, instancingStats: null, frozen: false, wireframe: false, environmentVisible: true, environmentBlur: DEFAULT_ENVIRONMENT_BLUR, environmentIntensity: DEFAULT_ENVIRONMENT_INTENSITY, envMapId: DEFAULT_ENV_MAP_ID, envMapLoading: false, tree: null, selectedId: null, selectedIds: [], hasUnsavedChanges: false, saveInProgress: false }),
 }));

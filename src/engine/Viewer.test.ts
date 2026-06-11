@@ -42,4 +42,8 @@ describe("Viewer environment API", () => {
     expect(typeof Viewer.prototype.setSubtreeVisible).toBe("function");
     expect(typeof Viewer.prototype.deleteSubtrees).toBe("function");
   });
+
+  it("exposes a GLB save method for the toolbar", () => {
+    expect(typeof Viewer.prototype.saveGlb).toBe("function");
+  });
 });

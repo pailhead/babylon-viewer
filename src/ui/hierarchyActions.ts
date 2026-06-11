@@ -5,6 +5,7 @@ type SubtreeAction = (ids: string[]) => string[];
 type HideAction = (id: string) => string[];
 type VisibilityAction = (id: string, visible: boolean) => string[];
 type PruneAction = (ids: string[]) => void;
+type MarkDirtyAction = () => void;
 
 export function deleteConfirmationMessage(tree: LogicalTree | null, ids: string[]): string {
   if (ids.length === 1) {
@@ -29,9 +30,11 @@ export function applyHierarchyHide(
   hideSubtree: HideAction,
   pruneSelection: PruneAction,
   id: string,
+  markDirty?: MarkDirtyAction,
 ): string[] {
   const affectedIds = hideSubtree(id);
   pruneSelection(affectedIds);
+  if (affectedIds.length > 0) markDirty?.();
   return affectedIds;
 }
 
@@ -40,9 +43,11 @@ export function applyHierarchyVisibilityChange(
   pruneSelection: PruneAction,
   id: string,
   visible: boolean,
+  markDirty?: MarkDirtyAction,
 ): string[] {
   const affectedIds = setSubtreeVisible(id, visible);
   if (!visible) pruneSelection(affectedIds);
+  if (affectedIds.length > 0) markDirty?.();
   return affectedIds;
 }
 
@@ -52,9 +57,11 @@ export function applyHierarchyDelete(
   deleteSubtrees: SubtreeAction,
   pruneSelection: PruneAction,
   ids: string[],
+  markDirty?: MarkDirtyAction,
 ): string[] {
   if (!confirmHierarchyDelete(confirm, tree, ids)) return [];
   const affectedIds = deleteSubtrees(ids);
   pruneSelection(affectedIds);
+  if (affectedIds.length > 0) markDirty?.();
   return affectedIds;
 }

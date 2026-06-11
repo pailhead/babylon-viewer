@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { Provider as TooltipProvider } from "@radix-ui/react-tooltip";
 import { describe, expect, it, vi } from "vitest";
 import { MODEL_LABELS } from "../assets";
-import { EnvironmentPanel, ModelPresetRows } from "./SceneToolbar";
+import { EnvironmentPanel, ModelPresetRows, SaveToolButton } from "./SceneToolbar";
 
 describe("ModelPresetRows", () => {
   it("renders the four preset models as rows and marks the current model", () => {
@@ -36,5 +36,46 @@ describe("EnvironmentPanel", () => {
     expect(html).toContain('min="0"');
     expect(html).toContain('max="2"');
     expect(html).toContain('value="1"');
+  });
+});
+
+describe("SceneToolbar save button", () => {
+  function renderToolbarHtml(state: { status: "idle" | "loading" | "ready" | "error"; dirty: boolean; saving: boolean }) {
+    return renderToStaticMarkup(
+      createElement(
+        TooltipProvider,
+        null,
+        createElement(SaveToolButton, {
+          status: state.status,
+          hasUnsavedChanges: state.dirty,
+          saveInProgress: state.saving,
+          onSave: vi.fn(),
+        }),
+      ),
+    );
+  }
+
+  function buttonWithLabel(html: string, label: string) {
+    const button = html.match(/<button[^>]*>/g)?.find((tag) => tag.includes(`aria-label="${label}"`));
+    expect(button).toBeDefined();
+    return button ?? "";
+  }
+
+  it("renders Save disabled when the model is clean", () => {
+    const html = renderToolbarHtml({ status: "ready", dirty: false, saving: false });
+
+    expect(buttonWithLabel(html, "No model edits to save")).toContain("disabled");
+  });
+
+  it("renders Save enabled when the model is ready and dirty", () => {
+    const html = renderToolbarHtml({ status: "ready", dirty: true, saving: false });
+
+    expect(buttonWithLabel(html, "Save modified GLB")).not.toContain("disabled");
+  });
+
+  it("renders Save disabled while a save is in progress", () => {
+    const html = renderToolbarHtml({ status: "ready", dirty: true, saving: true });
+
+    expect(buttonWithLabel(html, "Saving GLB")).toContain("disabled");
   });
 });

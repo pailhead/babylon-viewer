@@ -5,7 +5,9 @@ import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Color4 } from "@babylonjs/core/Maths/math.color";
 import type { AssetContainer } from "@babylonjs/core/assetContainer";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import type { Node } from "@babylonjs/core/node";
 import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
+import { GLTF2Export } from "@babylonjs/serializers/glTF/2.0/glTFSerializer";
 import { frameCameraToMeshes, keepPanningScaledToZoom } from "./camera";
 import { loadModelIntoScene } from "./GltfLoader";
 import { PerfMonitor } from "./perf/PerfMonitor";
@@ -52,6 +54,8 @@ export class Viewer {
   onSelect?: (id: string | null, additive: boolean) => void;
   /** Set by the app; fired when the user presses Esc with the gizmo active. */
   onClearSelection?: () => void;
+  /** Set by the app; fired when the user mutates exported model data. */
+  onSceneEdit?: () => void;
 
   constructor(canvas: HTMLCanvasElement) {
     this.engine = new Engine(canvas, true, { preserveDrawingBuffer: true, stencil: true });
@@ -102,6 +106,7 @@ export class Viewer {
       holdForEdit: (m) => this.holdForEdit(m),
       releaseAfterEdit: (m) => this.releaseAfterEdit(m),
       onClear: () => this.onClearSelection?.(),
+      onEdit: () => this.onSceneEdit?.(),
     });
     this.onTree?.(this.logical.snapshotTree());
   }
@@ -230,6 +235,29 @@ export class Viewer {
     if (this.staticFrozen) mesh.freezeWorldMatrix();
   }
 
+  /** Export the current edited model scene as a GLB download. */
+  async saveGlb(fileName = "modified-model.glb"): Promise<void> {
+    if (!this.current) throw new Error("No model loaded to save");
+
+    const selectedIds = [...this.selectedIds];
+    this.gizmo?.setSelection([]);
+    try {
+      const glb = await GLTF2Export.GLBAsync(this.scene, fileName, {
+        exportWithoutWaitingForScene: true,
+        shouldExportNode: (node) => this.shouldExportNode(node),
+      });
+      glb.downloadFiles();
+    } finally {
+      if (selectedIds.length > 0) this.gizmo?.setSelection(selectedIds);
+    }
+  }
+
+  private shouldExportNode(node: Node): boolean {
+    if (node === this.camera) return false;
+    if (node.name === "gizmo-pivot") return false;
+    return !isAbstractMesh(node) || !this.environment.isEnvironmentMesh(node);
+  }
+
   dispose(): void {
     this.stopPanningScale();
     this.disposeSelection();
@@ -240,4 +268,8 @@ export class Viewer {
     this.scene.dispose();
     this.engine.dispose();
   }
+}
+
+function isAbstractMesh(node: Node): node is AbstractMesh {
+  return typeof (node as AbstractMesh).getTotalVertices === "function";
 }

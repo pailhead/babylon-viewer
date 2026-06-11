@@ -25,6 +25,46 @@ describe("viewer store", () => {
   });
 });
 
+describe("viewer store — save dirty slice", () => {
+  beforeEach(() => useViewerStore.getState().reset());
+
+  interface DirtySaveState {
+    hasUnsavedChanges: boolean;
+    saveInProgress: boolean;
+    markUnsavedChanges: () => void;
+    clearUnsavedChanges: () => void;
+    setSaveInProgress: (on: boolean) => void;
+  }
+
+  const dirtyState = () => useViewerStore.getState() as typeof useViewerStore extends { getState: () => infer S } ? S & DirtySaveState : never;
+
+  it("starts clean and marks then clears unsaved model edits", () => {
+    expect(dirtyState().hasUnsavedChanges).toBe(false);
+
+    dirtyState().markUnsavedChanges();
+    expect(dirtyState().hasUnsavedChanges).toBe(true);
+
+    dirtyState().clearUnsavedChanges();
+    expect(dirtyState().hasUnsavedChanges).toBe(false);
+  });
+
+  it("tracks save progress and clears save state on load/reset", () => {
+    dirtyState().markUnsavedChanges();
+    dirtyState().setSaveInProgress(true);
+    expect(dirtyState().saveInProgress).toBe(true);
+
+    useViewerStore.getState().requestLoad("fzk");
+    expect(dirtyState().hasUnsavedChanges).toBe(false);
+    expect(dirtyState().saveInProgress).toBe(false);
+
+    dirtyState().markUnsavedChanges();
+    dirtyState().setSaveInProgress(true);
+    useViewerStore.getState().reset();
+    expect(dirtyState().hasUnsavedChanges).toBe(false);
+    expect(dirtyState().saveInProgress).toBe(false);
+  });
+});
+
 describe("viewer store — perf slice", () => {
   beforeEach(() => useViewerStore.getState().reset());
 

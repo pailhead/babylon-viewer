@@ -15,6 +15,8 @@ export interface GizmoHooks {
   releaseAfterEdit: (mesh: AbstractMesh) => void;
   /** Esc pressed — owner should clear the selection. */
   onClear: () => void;
+  /** Fired when a gizmo drag finishes and the selected meshes have changed transform. */
+  onEdit?: () => void;
 }
 
 /** Owns a Babylon GizmoManager plus a temporary pivot TransformNode. On each
@@ -28,6 +30,7 @@ export class GizmoController {
   private attached: { mesh: AbstractMesh; parent: Node | null }[] = [];
   private mode: Mode = "translate";
   private readonly onKey: (e: KeyboardEvent) => void;
+  private readonly observedDragEndGizmos = new WeakSet<object>();
 
   constructor(
     private readonly scene: Scene,
@@ -90,8 +93,21 @@ export class GizmoController {
     if (this.manager.gizmos.positionGizmo) {
       this.manager.gizmos.positionGizmo.planarGizmoEnabled = true;
     }
+    this.observeDragEnds();
     // Re-assert attachment so the freshly enabled gizmo binds to the pivot.
     if (this.pivot) this.manager.attachToNode(this.pivot);
+  }
+
+  private observeDragEnds(): void {
+    for (const gizmo of [
+      this.manager.gizmos.positionGizmo,
+      this.manager.gizmos.rotationGizmo,
+      this.manager.gizmos.scaleGizmo,
+    ]) {
+      if (!gizmo || this.observedDragEndGizmos.has(gizmo)) continue;
+      gizmo.onDragEndObservable.add(() => this.hooks.onEdit?.());
+      this.observedDragEndGizmos.add(gizmo);
+    }
   }
 
   private handleKey(e: KeyboardEvent): void {
